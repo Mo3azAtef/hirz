@@ -18,8 +18,8 @@ const SOURCES = [
     role: 'فحص الملفات المرفوعة كاملةً، وسمعة الروابط والنطاقات وعناوين IP.',
     docs: 'https://opentip.kaspersky.com/',
     provides: 'فحص الملفات عبر /api/v1/scan/file وقراءة النتيجة من /api/v1/getresult/file، وتصنيف المنطقة (Zone) وتفاصيل العناصر عبر /api/v1/search/hash|url|domain|ip.',
-    limits: 'يتطلب مفتاح API صالحًا. تُرفع الملفات المفحوصة كاملةً إلى Kaspersky OpenTIP ولا نخزّنها نحن. قد يستغرق تصنيف الملفات الجديدة دقائق، والنتائج الرمادية أو غير المصنّفة تعني «غير معروف».',
-    key: 'نعم — KASPERSKY_API_KEY',
+    limits: 'يتطلب مفتاح API صالحًا. تُرفع الملفات المفحوصة كاملةً (بحد أقصى 4 ميجابايت) إلى Kaspersky OpenTIP ولا نخزّنها نحن. قد يستغرق تصنيف الملفات الجديدة دقائق، والنتائج الرمادية أو غير المصنّفة تعني «غير معروف».',
+    key: 'نعم — KASPERSKY_API_KEY (وKASPERSKY_API_KEY_2 احتياطي)',
     reviewed: '2026-12-26',
   },
   {
@@ -28,7 +28,7 @@ const SOURCES = [
     docs: 'https://urlhaus-api.abuse.ch/',
     provides: 'query_status (ok / no_results)، حالة الرابط، نوع التهديد، الوسوم، وتاريخ الإضافة.',
     limits: 'يتطلب Auth-Key. no_results لا تعني أن الرابط آمن. التغطية تركّز على الروابط النشطة المرتبطة بحملات ضارة.',
-    key: 'نعم — URLHAUS_AUTH_KEY',
+    key: 'نعم — URLHAUS_AUTH_KEY (وURLHAUS_AUTH_KEY_2 احتياطي)',
     reviewed: '2026-12-26',
   },
   {
@@ -36,8 +36,8 @@ const SOURCES = [
     role: 'تحليل الرسائل المشبوهة، التحقق من المعلومات، تفسير المفاهيم، والمساعد الذكي.',
     docs: 'https://openrouter.ai/docs',
     provides: 'Chat Completions عبر OpenRouter بنموذج Qwen فقط، دون أدوات بحث ويب مدفوعة.',
-    limits: 'يتطلب مفتاح OpenRouter صالحًا. قد يخطئ النموذج أو تتوقف حصته المجانية اليومية؛ لذلك تُعرض رسالة واضحة عند تعذر الإجابة. يُجرَّب المفتاح الأحدث أولًا ثم القديم عند الحاجة.',
-    key: 'نعم — OPENROUTER_API_KEY_3 و OPENROUTER_MODEL',
+    limits: 'يتطلب مفتاح OpenRouter صالحًا. قد يخطئ النموذج أو ينفد رصيد المفتاح أو تحدّه الحصة؛ لذلك تُعرض رسالة واضحة عند تعذر الإجابة. يُجرَّب المفتاح الأحدث أولًا ثم المفاتيح الأقدم عند الحاجة.',
+    key: 'نعم — OPENROUTER_API_KEY_3 (ثم OPENROUTER_API_KEY_2 وOPENROUTER_API_KEY) وOPENROUTER_MODEL',
     reviewed: '2026-12-26',
   },
   {

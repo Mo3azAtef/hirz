@@ -20,7 +20,7 @@
 | sonner | 2.0.x | MIT | الإشعارات |
 | class-variance-authority / clsx / tailwind-merge | — | MIT / MIT / MIT | أدوات الفئات |
 | @supabase/supabase-js / @supabase/ssr | 2.121 / 0.12.7 | MIT | قاعدة البيانات والمصادقة |
-| ai (AI SDK) | 7.1.x | Apache-2.0 | استدعاء نماذج Vercel AI Gateway |
+| ai (AI SDK) | 7.1.x | Apache-2.0 | استدعاء نماذج Qwen عبر Vercel AI Gateway (المسار البديل) |
 | zxcvbn + @types/zxcvbn | 4.4.2 | MIT | قوة كلمات المرور (محلي) |
 | @zxing/browser | 0.2.x | Apache-2.0 | قراءة QR (محلي) |
 | exifr | 7.1.x | MIT | بيانات EXIF (محلي) |
@@ -31,7 +31,7 @@
 
 | المصدر | الترخيص/الشروط | الاستخدام | حدود |
 |---|---|---|---|
-| Kaspersky OpenTIP API | استخدام وفق شروط Kaspersky؛ يتطلب مفتاح API | سمعة البصمات والروابط والنطاقات وعناوين IP | لا Sandbox؛ حدود حصص حسب الاشتراك؛ البيانات قد تتأخر |
+| Kaspersky OpenTIP API | استخدام وفق شروط Kaspersky؛ يتطلب مفتاح API | رفع الملفات كاملةً للفحص (حتى 4MB) وسمعة الروابط والنطاقات وعناوين IP | الفحص سحابي آلي بلا تحليل ديناميكي محلي؛ حدود حصص حسب الاشتراك؛ تصنيف الملفات الجديدة قد يتأخر |
 | URLhaus (abuse.ch) | استخدام وفق شروط abuse.ch؛ يتطلب Auth-Key | مطابقة روابط التهديدات | تغطية محدودة للروابط النشطة المعروفة |
 | OpenRouter | شروط OpenRouter | Qwen عبر Chat Completions دون أدوات بحث مدفوعة | الحصة المجانية محدودة يوميًا؛ قد يرفض المزوّد الطلب عند الازدحام |
 | Vercel AI Gateway | شروط Vercel | بديل لنماذج Qwen | يتطلب رصيدًا/تحقق حساب |

@@ -133,7 +133,7 @@ async function requestOpenRouter(
         return {
           ok: false,
           code: 'quota',
-          message: 'انتهت حصة الطلبات المجانية اليومية لمزوّد الذكاء الاصطناعي. حاول غدًا.',
+          message: 'انتهت حصة الطلبات اليومية لمزوّد الذكاء الاصطناعي. حاول غدًا.',
           provider: 'openrouter',
         }
       }

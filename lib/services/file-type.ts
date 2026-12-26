@@ -34,7 +34,7 @@ function looksLikeText(bytes: Uint8Array) {
 
 /**
  * Identifies a file from its leading bytes instead of trusting its extension.
- * Only the first 64KB are inspected; nothing is uploaded or persisted.
+ * Only the first 64KB are inspected here; callers may upload the full file to Kaspersky for scanning and never persist it.
  */
 export function sniffFileType(bytes: Uint8Array): SniffedType {
   if (startsWith(bytes, [0x25, 0x50, 0x44, 0x46])) {

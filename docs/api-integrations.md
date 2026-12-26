@@ -6,7 +6,7 @@
 
 | المسار | الطريقة | المدخل | المخرج |
 |---|---|---|---|
-| `/api/scan/file` | POST (multipart) | `file` ≤ 20MB | `{ report }` — SHA-256/SHA-1، النوع الحقيقي، ونتيجة Kaspersky hash، وتوصيات |
+| `/api/scan/file` | POST (multipart) | `file` ≤ 4MB | `{ report }` — SHA-256/SHA-1، النوع الحقيقي، ونتيجة فحص Kaspersky OpenTIP الكامل (Zone/FileStatus/DetectionsInfo)، وتوصيات |
 | `/api/scan/url` | POST | `{ url }` | `{ report }` — Kaspersky URL+domain/ip، URLhaus، مؤشرات بنيوية |
 | `/api/scan/domain` | POST | `{ value, kind: 'domain'|'ip' }` | `{ report }` |
 | `/api/scan/ip` | POST | `{ ip }` | `{ report }` (اختصار لـdomain kind=ip) |
@@ -23,13 +23,19 @@
 
 - Base: `https://opentip.kaspersky.com/api/v1`
 - Header: `x-api-key: $KASPERSKY_API_KEY` (وإن فشل 401/403/429 يُجرَّب `KASPERSKY_API_KEY_2` تلقائيًا)
-- الاستعلامات المستخدمة:
-  - `GET /search/hash?request={SHA256}` (لا نرسل الملف؛ لا نستخدم `POST /scan/file` لأنه Sandbox)
+- فحص الملفات (`/api/scan/file`) — رفع الملف كاملًا وليس البحث بالبصمة:
+  - `POST /scan/file?filename={NAME}` بجسم ثنائي `application/octet-stream` للملف كاملًا؛ حد التطبيق 4MB ليبقى ضمن حد جسم الطلب في Vercel.
+  - `POST /getresult/file?request={SHA256}` لقراءة التقرير الكامل عند عدم اكتمال الفحص في استجابة الرفع؛ انتظار قصير كل 2.5 ثانية حتى 12 ثانية كحد أقصى، ومهلة 20 ثانية للرفع و10 ثوانٍ لقراءة النتيجة.
+  - قراءة `Zone` و`FileGeneralInfo.FileStatus` (Malware / Adware and other / Clean / No threats detected) و`Status` (complete / in progress / not started) و`DetectionsInfo`/`Detections`/`DynamicDetections`.
+  - التصنيف: Red/Malware → `malware`/`critical`، Orange/Adware and other → `adware_or_suspicious`/`high`، Yellow → `possibly_suspicious`/`medium`، Green/Clean/No threats detected → `clean`/`none`، ما زال قيد الفحص → `scan_in_progress`، غير ذلك → `unknown`.
+  - 413 → رسالة تجاوز حد الحجم لدى Kaspersky، 400 → ملف مرفوض/غير مدعوم، 401/403/429 → تجربة المفتاح الاحتياطي ثم رسالة خطأ واضحة.
+- الاستعلامات الأخرى (روابط/نطاقات/IP):
   - `GET /search/url?request={URL}` (الرابط مُرمّز عبر `URLSearchParams`) — تتطلب Kaspersky مسارًا في الرابط؛ الرابط الجذري مثل `example.com/` يُرفض بـ 400 لذلك لا يُستدعى فحص URL له ويُكتفى بفحص النطاق
   - `GET /search/domain?request={DOMAIN}`
   - `GET /search/ip?request={IP}`
+  - `GET /search/hash?request={SHA256}` متاح في الخدمة لكن فحص الملفات لم يعد يعتمد عليه (يرفع الملف كاملًا).
 - قراءة دفاعية للاستجابة: `Zone` (Red/Orange/Yellow/Green/Grey) → `malicious/suspicious/possibly_suspicious/clean/unknown`، مع `Category` و`FileDetections` و`Statistics` عند وجودها.
-- الحالات: 404 → `not_found` («لا توجد بيانات» لا «سليم»)، 401/403 → خطأ توثيق، 429 → تجاوز الحد، مهلة 15 ثانية → خطأ اتصال.
+- الحالات: 404 → `not_found` («لا توجد بيانات» لا «سليم»)، 401/403 → خطأ توثيق، 429 → تجاوز الحد، مهلة 15 ثانية للاستعلامات و20/10 ثوانٍ لفحص الملفات → خطأ اتصال.
 - إن لم يوجد المفتاح: `status=not_configured` وتظهر للمستخدم بوضوح.
 
 ## 3) URLhaus (abuse.ch)
@@ -47,8 +53,8 @@
 - يُرسل `reasoning: { enabled: false }` لأن النماذج المجانية الاستدلالية تستهلك كل `max_tokens` في الاستدلال الخفي وتعيد محتوى فارغًا.
 - لكل محاولة مهلة قصوى (حتى 45 ثانية) وسقف زمني إجمالي (زمن `timeoutMs` للطلب).
 - تُستخرج الاستشهادات من `choices[0].message.annotations` إن وُجدت وتُدمج مع مصادر JSON التي يعيدها النموذج ومصادر البحث الداخلي.
-- 402/403 → «انتهى الرصيد»، 429 يومي → «انتهت حصة الطلبات المجانية اليومية»، 401 → «مفتاح غير صالح»، 429 عابر → «المزوّد مشغول» — كلها رسائل عربية دون إخفاء أن النتيجة لم تكتمل.
-- الحساب المجاني في OpenRouter محدود بـ 50 طلبًا يوميًا على النماذج المجانية (`free-models-per-day`) لكل مفتاح ويتجدد 00:00 UTC.
+- 402/403 → «انتهى الرصيد»، 429 يومي → «انتهت حصة الطلبات اليومية»، 401 → «مفتاح غير صالح»، 429 عابر → «المزوّد مشغول» — كلها رسائل عربية دون إخفاء أن النتيجة لم تكتمل.
+- النموذج المدفوع `qwen/qwen3-32b` (أزالت OpenRouter النسخة المجانية `:free`؛ المعرّف القديم يُحوَّل تلقائيًا) بتكلفة ضئيلة جدًا لكل طلب؛ لا ينطبق حد 50 طلبًا يوميًا الخاص بالنماذج المجانية، لكن قد ينفد رصيد المفتاح أو يفرض المزوّد حدًا مؤقتًا (429) فتتولى المفاتيح الاحتياطية المحاولة.
 - التحكم في التكلفة: طلب واحد متسلسل لكل مفتاح (بلا تشغيل متوازٍ لنماذج متعددة)، `max_tokens` محدود (6000 للتحقق بعد أن كان 4096 يقطع JSON الطويل)، حد طلبات لكل IP، وطلب JSON صارم ومختصر.
 
 ## 5) Vercel AI Gateway (بديل)
@@ -70,13 +76,14 @@
 
 - `@zxing/browser` لقراءة QR (صورة أو كاميرا بإذن)، `exifr` لبيانات EXIF، `zxcvbn` لقوة كلمات المرور، Web Crypto للتوليد وSHA-1/SHA-256.
 
-## ما ينتظر مفاتيح
+## حالة المفاتيح الحالية
 
-| الميزة | ما تحتاجه | السلوك الحالي بدونها |
-|---|---|---|
-| سمعة الروابط/الملفات/النطاقات/IP | `KASPERSKY_API_KEY` (و`KASPERSKY_API_KEY_2` احتياطي) | التحليل البنيوي والهيكلي يعمل؛ المصدر يظهر «غير مهيأ» |
-| مطابقة URLhaus | `URLHAUS_AUTH_KEY` (و`URLHAUS_AUTH_KEY_2` احتياطي) | المصدر يظهر «غير مهيأ» |
-| التحقق من المعلومات بالبحث | `OPENROUTER_API_KEY_3` (ومعها مفتاحان احتياطيان) + بحث الويب الداخلي | رسالة واضحة + إرشادات تحقق يدوي؛ فحص الرابط يعمل |
-| المساعد الذكي وتفسير الرسائل | نفس ما سبق | المساعد يعرض رسالة غير مفعّل؛ تحليل الرسائل بالقواعد يعمل |
+| الميزة | المتغيرات | الحالة الحالية | السلوك عند غيابها |
+|---|---|---|---|
+| فحص الملفات وسمعة الروابط/النطاقات/IP | `KASPERSKY_API_KEY` (و`KASPERSKY_API_KEY_2` احتياطي) | مضاف ويعمل | التحليل البنيوي والهيكلي يعمل؛ المصدر يظهر «غير مهيأ» |
+| مطابقة URLhaus | `URLHAUS_AUTH_KEY` (و`URLHAUS_AUTH_KEY_2` احتياطي) | مضاف ويعمل | المصدر يظهر «غير مهيأ» |
+| التحقق من المعلومات بالبحث | `OPENROUTER_API_KEY_3` ثم `OPENROUTER_API_KEY_2` ثم `OPENROUTER_API_KEY` + بحث داخلي مجاني | مضاف ويعمل | رسالة واضحة + إرشادات تحقق يدوي؛ فحص الرابط يعمل |
+| المساعد الذكي وتفسير الرسائل | نفس مفاتيح OpenRouter أو رصيد Gateway | مضاف ويعمل عبر OpenRouter | المساعد يعرض رسالة غير مفعّل؛ تحليل الرسائل بالقواعد يعمل |
+| Vercel AI Gateway | `AI_GATEWAY_MODEL` (بديل) | متصل بلا رصيد (`customer_verification_required`) | يُستخدم فقط عند غياب كل مفاتيح OpenRouter |
 
-> حالة المفاتيح: `OPENROUTER_API_KEY_3` هو المفتاح الأساسي الجديد، ويأتي بعده `OPENROUTER_API_KEY_2` ثم `OPENROUTER_API_KEY` عند نفاد الحصة فقط. النموذج `qwen/qwen3-32b` عبر OpenRouter مباشرة، دون أداة `openrouter:web_search` المدفوعة؛ البحث في التحقق من المعلومات مجاني وداخلي.
+> حالة المفاتيح: `OPENROUTER_API_KEY_3` هو المفتاح الأساسي، ويأتي بعده `OPENROUTER_API_KEY_2` ثم `OPENROUTER_API_KEY` عند نفاد الحصة أو رفض المفتاح. النموذج `qwen/qwen3-32b` عبر OpenRouter مباشرة، دون أداة `openrouter:web_search` المدفوعة؛ البحث في التحقق من المعلومات مجاني وداخلي. فحص الملفات يرفع الملف كاملًا حتى 4MB إلى Kaspersky OpenTIP عبر `scan/file` ثم `getresult/file`.

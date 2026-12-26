@@ -12,7 +12,7 @@
 Next.js 16 App Router (Vercel)
    ├─ proxy.ts → lib/supabase/proxy.ts (تحديث الجلسة + حماية /admin /reports /settings)
    ├─ Route Handlers /api/* (Zod + rate limiting + تكاملات خارجية على الخادم فقط)
-   │     ├─ /api/scan/file       → SHA-256 + sniff التوقيع + Kaspersky OpenTIP hash
+   │     ├─ /api/scan/file       → sniff التوقيع (64KB) + SHA-256/SHA-1 + رفع الملف كاملًا (≤4MB) إلى Kaspersky OpenTIP
    │     ├─ /api/scan/url        → Kaspersky url+domain + URLhaus + heuristics
    │     ├─ /api/scan/domain|ip  → Kaspersky domain/ip
    │     ├─ /api/analyze/message → قواعد عربية + تفسير AI اختياري بموافقة
@@ -38,14 +38,14 @@ Supabase: PostgreSQL + Auth + RLS + دوال security definer
 | `lib/supabase/{client,server,admin,proxy}.ts` | عملاء Supabase (متصفح/خادم/خدمي/جلسة) |
 | `lib/assessments.ts`, `lib/incidents.ts`, `lib/nav.ts`, `lib/academy.ts` | محتوى ومنطق مجالي |
 | `hooks/use-scan.ts` | إدارة حالة الفحص + الحفظ في `scan_history` |
-| `supabase/migrations/0001_hirz_core.sql` | المخطط + RLS + الدوال + الصلاحيات |
+| `supabase/migrations/0001_hirz_core.sql` + `0002_harden_profile_privileges.sql` | المخطط + RLS + الدوال + الصلاحيات وتشديدها |
 | `scripts/seed.mjs` | بذر الأكاديمية والنصائح والإعدادات عبر REST بمفتاح الخدمة |
 
 ## قرارات معمارية
 
 1. **الواجهة RTL أولًا**: `<html lang="ar" dir="rtl">`، استخدام خصائص منطقية (`ms-`, `pe-`, `start`/`end`) وتعكس Recharts تلقائيًا.
 2. **الفصل بين المصادر**: كل تقرير فحص يحمل `sources[]` بأسماء المصادر وحالتها (`ok/not_found/not_configured/error`)؛ لا تُدمج «غير مهيأ» مع «سليم».
-3. **لا تخزين للأصول الحساسة**: الملفات لا تُحفظ، نص الرسالة لا يُحفظ كاملًا، كلمات المرور لا تصل للخادم.
+3. **لا تخزين للأصول الحساسة**: الملفات تُرفع إلى Kaspersky OpenTIP للفحص ولا تُحفظ على خوادمنا، نص الرسالة لا يُحفظ كاملًا، كلمات المرور لا تصل للخادم.
 4. **بيانات حقيقية فقط**: كل إحصاءات workspace و admin من استعلامات `count`/تجميع فعلية.
 5. **تدفّق ضيف → مسجل**: الأدوات تعمل للزائر، والحفظ يتم عبر عميل المتصفح بعد `auth.getUser()`؛ RLS يمنع كتابة `user_id` مخالف.
 6. **AI اختياري ولا يخترع**: `lib/services/ai.ts` يجرّب OpenRouter ثم Gateway ثم يعيد خطأً واضحًا تُعرض ترجمته للمستخدم.

@@ -8,7 +8,7 @@ import type { ScanReport, Severity, SourceResult } from '@/lib/types'
 export const runtime = 'nodejs'
 export const maxDuration = 60
 
-const MAX_BYTES = 20 * 1024 * 1024 // 20 MB
+const MAX_BYTES = 4 * 1024 * 1024 // 4 MB — stays under Vercel's request body limit
 
 export async function POST(request: NextRequest) {
   const ip = getClientIp(request)
@@ -32,7 +32,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'الملف فارغ ولا يمكن فحصه.' }, { status: 400 })
   }
   if (file.size > MAX_BYTES) {
-    return NextResponse.json({ error: 'حجم الملف يتجاوز الحد المسموح (20 ميجابايت).' }, { status: 413 })
+    return NextResponse.json({ error: 'حجم الملف يتجاوز الحد المسموح (4 ميجابايت).' }, { status: 413 })
   }
 
   const buffer = Buffer.from(await file.arrayBuffer())

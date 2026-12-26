@@ -10,15 +10,15 @@
 
 ## قاعدة البيانات
 
-- [x] `supabase/migrations/0001_hirz_core.sql` مطبّق على المشروع المتصل.
-- [x] RLS مفعّل على كل الجداول ومُختبر بين حسابين.
+- [x] `supabase/migrations/0001_hirz_core.sql` و`0002_harden_profile_privileges.sql` مطبّقان على المشروع المتصل.
+- [x] RLS مفعّل على كل الجداول ومُختبر بين حسابين، وصلاحيات الأعمدة تمنع المستخدم من تغيير دوره أو حالته.
 - [x] دوال الإدارة `admin_*` و`is_admin()` وtrigger التسجيل تعمل وتُسجّل التدقيق.
 - [x] `scripts/seed.mjs` بذر 6 مسارات، 24 درسًا، 48 سؤالًا، 8 نصائح، إعدادات (ثابت التكرار).
 
 ## الميزات
 
 - [x] مساحة عمل `/workspace` بدون صفحة هبوط تسويقية، بحث Ctrl+K، إحصاءات حقيقية.
-- [x] مركز الفحص: ملفات (SHA-256 + sniff + Kaspersky hash)، روابط (Kaspersky + URLhaus + مؤشرات)، رسائل، QR (صورة/كاميرا)، نطاق/IP.
+- [x] مركز الفحص: ملفات (SHA-256 + sniff + رفع كامل إلى Kaspersky OpenTIP حتى 4MB)، روابط (Kaspersky + URLhaus + مؤشرات)، رسائل، QR (صورة/كاميرا)، نطاق/IP.
 - [x] الحسابات: zxcvbn، HIBP k-anonymity، مولّد Web Crypto، إرشادات تأمين.
 - [x] الخصوصية: فاحص خصوصية، بصمة رقمية تفاعلية، مساعد بيانات، أدلة.
 - [x] فاحص الأمان الشخصي (10 محاور) مع خطة تحسين.
@@ -35,14 +35,14 @@
 
 - [x] Supabase متصل ويعمل.
 - [x] HIBP يعمل دون مفتاح.
-- [ ] Kaspersky OpenTIP — ينتظر `KASPERSKY_API_KEY` (المسار جاهز ويظهر «غير مهيأ» بدونه).
-- [ ] URLhaus — ينتظر `URLHAUS_AUTH_KEY`.
-- [x] OpenRouter/Qwen — `OPENROUTER_API_KEY_3` مع `OPENROUTER_MODEL=qwen/qwen3-32b` (النسخة المجانية أُلغيت وتُحوَّل تلقائيًا) بدون أدوات بحث مدفوعة.
-- [ ] Vercel AI Gateway — متصل لكنه يعيد `customer_verification_required` لغياب الرصيد.
+- [x] Kaspersky OpenTIP — `KASPERSKY_API_KEY` مع `KASPERSKY_API_KEY_2` احتياطي (رفع الملفات كاملةً للفحص + الاستعلامات).
+- [x] URLhaus — `URLHAUS_AUTH_KEY` مع `URLHAUS_AUTH_KEY_2` احتياطي.
+- [x] OpenRouter/Qwen — `OPENROUTER_API_KEY_3` مع `OPENROUTER_API_KEY_2` و`OPENROUTER_API_KEY` احتياطيين، والنموذج `OPENROUTER_MODEL=qwen/qwen3-32b` (النسخة المجانية أُلغيت وتُحوَّل تلقائيًا) بدون أدوات بحث مدفوعة.
+- [ ] Vercel AI Gateway — متصل لكنه يعيد `customer_verification_required` لغياب الرصيد (بديل فقط عند غياب كل مفاتيح OpenRouter).
 
 ## قبل النشر النهائي
 
-- [ ] إضافة المفاتيح أعلاه في Vercel → Settings → Environment Variables.
+- [x] إضافة المفاتيح أعلاه في Vercel → Settings → Environment Variables (مضافة في بيئة المشروع).
 - [ ] التحقق من `NEXT_PUBLIC_APP_URL` (يُستخدم في ترويسة OpenRouter).
 - [ ] إنشاء حساب المدير الرسمي أولًا (أول حساب يصبح admin) وتوثيق بريده.
 - [ ] اختياري: مراجعة CSP (حاليًا الترويسات الأساسية فقط).

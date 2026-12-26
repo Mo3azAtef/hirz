@@ -7,7 +7,7 @@ import { ErrorNotice, LoadingBlock } from '@/components/ui-kit'
 import { useScan } from '@/hooks/use-scan'
 import type { ScanReport } from '@/lib/types'
 
-const MAX_MB = 20
+const MAX_MB = 4
 
 function formatSize(bytes: number) {
   if (bytes < 1024) return `${bytes} بايت`

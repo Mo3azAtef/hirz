@@ -1,6 +1,6 @@
 # مخطط قاعدة البيانات والصلاحيات
 
-المصدر: `supabase/migrations/0001_hirz_core.sql` (طُبّق على مشروع Supabase المتصل). جميع الجداول تحتوي `enable row level security`.
+المصدر: `supabase/migrations/0001_hirz_core.sql` ثم `0002_harden_profile_privileges.sql` (طُبّقا على مشروع Supabase المتصل). جميع الجداول تحتوي `enable row level security`.
 
 ## الجداول
 
@@ -27,10 +27,16 @@
 ## الدوال (security definer مع `set search_path = ''`)
 
 - `is_admin()` — يعيد true إذا كان المستخدم الحالي مديرًا نشطًا. ممنوح لـ`authenticated`.
-- `handle_new_user()` — تريغر بعد إنشاء مستخدم في `auth.users`: قفل استشاري، تعيين أول حساب `admin` والباقي `user`، إنشاء `profile` و`notification` ترحيبية.
+- `handle_new_user()` — تريغر بعد إنشاء مستخدم في `auth.users`: قفل استشاري، منح `admin` لأول حساب فقط عندما تكون قاعدة البيانات جديدة بلا أي صفوف في `profiles` والباقي `user`، إنشاء `profile` و`notification` ترحيبية.
 - `admin_update_user_role(p_user_id, p_role)` — يتحقق من `is_admin()`، يمنع تغيير دور النفس، يحدث `profiles`، يسجل في `admin_audit_logs`.
 - `admin_set_user_status(p_user_id, p_status)` — مماثل، يمنع إيقاف النفس.
 - `set_updated_at()` — تريغر لتحديث `updated_at`.
+
+## تشديد الصلاحيات (Migration 0002)
+
+- `revoke all on table public.profiles from anon, authenticated` ثم `grant select` لـ`authenticated` و`grant update (display_name)` فقط؛ لا يستطيع المستخدم تعديل `role` أو `status` عبر PostgREST حتى لو كان صفّه.
+- إلغاء EXECUTE الافتراضي عن الدوال: `handle_new_user()` محجوبة عن الجميع، و`admin_*` متاحة لـ`authenticated` مع تحقق `is_admin()` داخليًا، و`is_admin()` متاحة للجميع لأن السياسات تحتاجها.
+- ترقية `admin` التلقائية تحدث فقط لأول حساب في قاعدة جديدة بلا أي ملفات شخصية، لا كلما غاب أي مدير.
 
 ## اختبار العزل الذي أُجري فعليًا
 
@@ -40,6 +46,7 @@
 | مستخدم عادي يدرج `scan_history` باسم `user_id` لمستخدم آخر | رفض `403` (سياسة RLS) |
 | مستخدم عادي يستدعي `admin_update_user_role` | خطأ `42501 not_authorized` |
 | مستخدم عادي يقرأ `admin_audit_logs` | `[]` |
+| مستخدم عادي يحاول تعديل `role` الخاص به إلى `admin` في `profiles` | مرفوض بصلاحيات الأعمدة (لا يملك UPDATE على العمود) |
 | المدير يستدعي `admin_update_user_role` | نجاح `204` + سجل تدقيق `user.role_changed` |
 | مستخدم جديد | `profiles.role = 'user'` (أول مستخدم فقط `admin`) + إشعار ترحيبي |
 
