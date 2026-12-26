@@ -17,6 +17,9 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
             العودة إلى مساحة العمل
           </Link>
         </p>
+        <p className="mt-3 text-center text-[11px] text-muted-foreground">
+          © {new Date().getFullYear()} حِرْز HIRZ — تم التطوير بواسطة معاذ عاطف. جميع الحقوق محفوظة.
+        </p>
       </div>
     </div>
   )

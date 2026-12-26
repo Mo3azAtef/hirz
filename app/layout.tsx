@@ -26,7 +26,10 @@ export const metadata: Metadata = {
     'حِرْز منصة عربية متكاملة لفحص الروابط والملفات، حماية الحسابات والخصوصية، التحقق من الأخبار والشائعات، والاستجابة للحوادث السيبرانية والرفاه الرقمي.',
   applicationName: 'حِرْز HIRZ',
   keywords: ['الأمن السيبراني', 'المواطنة الرقمية', 'التحقق من الأخبار', 'التصيد', 'حِرْز', 'HIRZ', 'cybersecurity'],
-  authors: [{ name: 'HIRZ' }],
+  authors: [{ name: 'معاذ عاطف' }],
+  creator: 'معاذ عاطف',
+  publisher: 'معاذ عاطف',
+  other: { copyright: 'جميع الحقوق محفوظة — معاذ عاطف' },
   icons: {
     icon: '/brand/hirz-icon.png',
     apple: '/brand/hirz-icon.png',

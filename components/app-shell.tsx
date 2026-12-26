@@ -388,9 +388,14 @@ export function AppShell({
           <div className="mx-auto w-full max-w-6xl">{children}</div>
         </main>
 
-        <footer className="hidden border-t border-border px-6 py-5 lg:block">
+        <footer className="border-t border-border px-6 pt-5 pb-24 lg:pb-5">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
-            <span>© {new Date().getFullYear()} حِرْز HIRZ — منصة الأمن السيبراني والمواطنة الرقمية.</span>
+            <div>
+              <span>© {new Date().getFullYear()} حِرْز HIRZ — منصة الأمن السيبراني والمواطنة الرقمية.</span>
+              <span className="mt-1 block font-medium text-foreground/80">
+                تم التطوير بواسطة معاذ عاطف — جميع الحقوق محفوظة.
+              </span>
+            </div>
             <div className="flex gap-4">
               {FOOTER_LINKS.map((link) => (
                 <Link key={link.href} href={link.href} className="hover:text-foreground">
