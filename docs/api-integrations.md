@@ -22,10 +22,10 @@
 ## 2) Kaspersky OpenTIP
 
 - Base: `https://opentip.kaspersky.com/api/v1`
-- Header: `x-api-key: $KASPERSKY_API_KEY`
+- Header: `x-api-key: $KASPERSKY_API_KEY` (وإن فشل 401/403/429 يُجرَّب `KASPERSKY_API_KEY_2` تلقائيًا)
 - الاستعلامات المستخدمة:
   - `GET /search/hash?request={SHA256}` (لا نرسل الملف؛ لا نستخدم `POST /scan/file` لأنه Sandbox)
-  - `GET /search/url?request={URL}` (الرابط مُرمّز عبر `URLSearchParams`)
+  - `GET /search/url?request={URL}` (الرابط مُرمّز عبر `URLSearchParams`) — تتطلب Kaspersky مسارًا في الرابط؛ الرابط الجذري مثل `example.com/` يُرفض بـ 400 لذلك لا يُستدعى فحص URL له ويُكتفى بفحص النطاق
   - `GET /search/domain?request={DOMAIN}`
   - `GET /search/ip?request={IP}`
 - قراءة دفاعية للاستجابة: `Zone` (Red/Orange/Yellow/Green/Grey) → `malicious/suspicious/possibly_suspicious/clean/unknown`، مع `Category` و`FileDetections` و`Statistics` عند وجودها.
@@ -34,22 +34,22 @@
 
 ## 3) URLhaus (abuse.ch)
 
-- `POST https://urlhaus-api.abuse.ch/v1/url/`، Header `Auth-Key: $URLHAUS_AUTH_KEY`، Body `application/x-www-form-urlencoded` → `url={URL}`.
+- `POST https://urlhaus-api.abuse.ch/v1/url/`، Header `Auth-Key: $URLHAUS_AUTH_KEY` (وإن فشل التوثيق/الحد يُجرَّب `URLHAUS_AUTH_KEY_2` تلقائيًا)، Body `application/x-www-form-urlencoded` → `url={URL}`.
 - `query_status: ok` → تصنيف `threat` (malware_download/phishing/…) إلى critical + تفاصيل (حالة الرابط، الوسوم، تاريخ الإضافة).
 - `no_results` → `not_found` مع التنبيه: عدم الإدراج لا يعني الأمان.
 - أخطاء 401/429/مهلة → `error` دون تعطيل بقية الفحص.
 
 ## 4) OpenRouter (Qwen + بحث ويب)
 
-- `POST https://openrouter.ai/api/v1/chat/completions`، `Authorization: Bearer $OPENROUTER_API_KEY`.
-- النموذج: `OPENROUTER_MODEL` (افتراضي `qwen/qwen3-235b-a22b`).
-- عند `search: true` (التحقق من المعلومات) تُضاف الأداة:
-  ```json
-  { "type": "openrouter:web_search", "parameters": { "engine": "auto", "max_results": 5 } }
-  ```
-- تُستخرج الاستشهادات من `choices[0].message.annotations` (url_citation) وتُدمج مع مصادر JSON التي يعيدها النموذج.
-- 402 → «انتهى الرصيد»، 429 → «تجاوز حد الاستخدام»، 401 → «مفتاح غير صالح» — كلها رسائل عربية دون إخفاء أن النتيجة لم تكتمل.
-- التحكم في التكلفة: `max_tokens` محدود، حد طلبات لكل IP، حد 5 نتائج بحث، طلب JSON صارم، وعدم استخدام البحث إلا في مسار التحقق.
+- `POST https://openrouter.ai/api/v1/chat/completions`، `Authorization: Bearer $OPENROUTER_API_KEY` (وعند فشل المفتاح الأساسي يُجرَّب `OPENROUTER_API_KEY_2`).
+- النموذج: `OPENROUTER_MODEL` ثم `OPENROUTER_MODEL_2`، وإن فشلا (نموذج متوقف، أو حد الرصيد صفر، أو 429 من المزوّد) تُجرَّب نماذج مجانية بالترتيب: `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free`، `nvidia/nemotron-3.5-super-vl:free`، `nvidia/nemotron-3.5-lightning:free`، ثم بدائل أخرى.
+- يُرسل `reasoning: { enabled: false }` لأن النماذج المجانية الاستدلالية تستهلك كل `max_tokens` في الاستدلال الخفي وتعيد محتوى فارغًا؛ النماذج التي تشترط الاستدلال تُتخطى (400) سريعًا.
+- لكل محاولة مهلة قصوى (30 ثانية) وسقف زمني إجمالي (زمن `timeoutMs` للطلب) حتى لا يستهلك نموذج بطيء الميزانية كلها.
+- عند `search: true` كانت تُضاف أداة `openrouter:web_search`، لكنها تتطلب رصيدًا مدفوعًا وتفشل مع المفاتيح المجانية (حد الصفر)، لذلك يعتمد مسار التحقق من المعلومات الآن على بحث داخلي بلا مفاتيح (`lib/services/web-search.ts`: Google News RSS + Wikipedia API + Bing) وتُمرَّر النتائج إلى النموذج كمصادر أولية.
+- تُستخرج الاستشهادات من `choices[0].message.annotations` (url_citation) وتُدمج مع مصادر JSON التي يعيدها النموذج ومصادر البحث الداخلي.
+- 402/403 → «انتهى الرصيد»، 429 → تجاوز حد؛ 404/400/429 من المزوّد → تجربة النموذج التالي؛ 401 → «مفتاح غير صالح» — كلها رسائل عربية دون إخفاء أن النتيجة لم تكتمل.
+- الحساب المجاني في OpenRouter محدود بـ 50 طلبًا يوميًا على النماذج المجانية (`free-models-per-day`) ويتجدد 00:00 UTC؛ عند نفادها تظهر رسالة «انتهت حصة الطلبات المجانية اليومية…». إضافة 10$ رصيد ترفع الحد إلى 1000 طلب يوميًا وتفعّل النماذج المدفوعة.
+- التحكم في التكلفة: `max_tokens` محدود (4096 للتحقق)، حد طلبات لكل IP، طلب JSON صارم ومختصر، وتنقية نتائج البحث من الشبكات الاجتماعية.
 
 ## 5) Vercel AI Gateway (بديل)
 
@@ -74,7 +74,9 @@
 
 | الميزة | ما تحتاجه | السلوك الحالي بدونها |
 |---|---|---|
-| سمعة الروابط/الملفات/النطاقات/IP | `KASPERSKY_API_KEY` | التحليل البنيوي والهيكلي يعمل؛ المصدر يظهر «غير مهيأ» |
-| مطابقة URLhaus | `URLHAUS_AUTH_KEY` | المصدر يظهر «غير مهيأ» |
-| التحقق من المعلومات بالبحث | `OPENROUTER_API_KEY` (أو رصيد Gateway) | رسالة واضحة + إرشادات تحقق يدوي؛ فحص الرابط يعمل |
+| سمعة الروابط/الملفات/النطاقات/IP | `KASPERSKY_API_KEY` (و`KASPERSKY_API_KEY_2` احتياطي) | التحليل البنيوي والهيكلي يعمل؛ المصدر يظهر «غير مهيأ» |
+| مطابقة URLhaus | `URLHAUS_AUTH_KEY` (و`URLHAUS_AUTH_KEY_2` احتياطي) | المصدر يظهر «غير مهيأ» |
+| التحقق من المعلومات بالبحث | `OPENROUTER_API_KEY` (و`OPENROUTER_API_KEY_2` احتياطي) + بحث الويب الداخلي | رسالة واضحة + إرشادات تحقق يدوي؛ فحص الرابط يعمل |
 | المساعد الذكي وتفسير الرسائل | نفس ما سبق | المساعد يعرض رسالة غير مفعّل؛ تحليل الرسائل بالقواعد يعمل |
+
+> حالة المفاتيح: المفاتيح مضافة في المشروع وتعمل. مفتاح OpenRouter الحالي بحد رصيد صفر و`OPENROUTER_MODEL=qwen/qwen3-32b:free` أصبح غير متاح للمجاني، لذلك يعمل التطبيق تلقائيًا عبر نماذج مجانية بديلة؛ لتغيير ذلك اضبط `OPENROUTER_MODEL` على نموذج متاح ورصيد المفتاح.

@@ -68,14 +68,16 @@ export async function runUrlScan(rawInput: string): Promise<{ ok: true; report: 
   ]
 
   const lookupTarget = hostname || domain
+  // Kaspersky's URL lookup rejects bare origins ("example.com/" has no path); the domain lookup covers those.
+  const hasUrlPath = url.pathname !== '/' || Boolean(url.search)
   const [kasperskyUrl, kasperskyDomain, urlhaus] = await Promise.all([
-    kasperskyLookup('url', normalized),
+    hasUrlPath ? kasperskyLookup('url', normalized) : Promise.resolve(null),
     isIpHost ? kasperskyLookup('ip', hostname) : kasperskyLookup('domain', domain),
     urlhausLookup(normalized),
   ])
 
   const sources: SourceResult[] = [
-    kasperskyUrl,
+    ...(kasperskyUrl ? [kasperskyUrl] : []),
     { ...kasperskyDomain, label: `${kasperskyDomain.label} (النطاق ${lookupTarget})` },
     urlhaus,
   ]
@@ -114,7 +116,10 @@ export async function runUrlScan(rawInput: string): Promise<{ ok: true; report: 
       protocol: url.protocol,
       signals,
       port: url.port || null,
-      kaspersky: { configured: sources[0].status !== 'not_configured', urlZone: sources[0].raw?.zone ?? null },
+      kaspersky: {
+        configured: kasperskyDomain.status !== 'not_configured',
+        urlZone: kasperskyUrl?.raw?.zone ?? null,
+      },
     },
     createdAt: new Date().toISOString(),
   }

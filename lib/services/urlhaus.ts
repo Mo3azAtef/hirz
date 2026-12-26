@@ -3,8 +3,14 @@ import type { Severity, SourceResult } from '@/lib/types'
 const ENDPOINT = 'https://urlhaus-api.abuse.ch/v1/url/'
 const TIMEOUT_MS = 12000
 
+function urlhausKeys() {
+  return [process.env.URLHAUS_AUTH_KEY, process.env.URLHAUS_AUTH_KEY_2].filter(
+    (key, index, list): key is string => Boolean(key) && list.indexOf(key) === index,
+  )
+}
+
 export function isUrlhausConfigured() {
-  return Boolean(process.env.URLHAUS_AUTH_KEY)
+  return urlhausKeys().length > 0
 }
 
 function mapThreat(threat: unknown): { verdict: string; severity: Severity } {
@@ -16,17 +22,9 @@ function mapThreat(threat: unknown): { verdict: string; severity: Severity } {
   return { verdict: 'listed', severity: 'high' }
 }
 
-export async function urlhausLookup(url: string): Promise<SourceResult> {
-  const authKey = process.env.URLHAUS_AUTH_KEY
-  if (!authKey) {
-    return {
-      source: 'urlhaus',
-      label: 'URLhaus (abuse.ch)',
-      status: 'not_configured',
-      detail: 'لم يتم إعداد مفتاح URLhaus على الخادم بعد.',
-    }
-  }
+const base = { source: 'urlhaus', label: 'URLhaus (abuse.ch)' } as const
 
+async function lookupWithKey(authKey: string, url: string): Promise<{ result: SourceResult; tryNextKey: boolean }> {
   try {
     const response = await fetch(ENDPOINT, {
       method: 'POST',
@@ -41,26 +39,20 @@ export async function urlhausLookup(url: string): Promise<SourceResult> {
 
     if (response.status === 401 || response.status === 403) {
       return {
-        source: 'urlhaus',
-        label: 'URLhaus (abuse.ch)',
-        status: 'error',
-        detail: 'تعذر التوثيق مع URLhaus. تحقق من صلاحية المفتاح.',
+        result: { ...base, status: 'error', detail: 'تعذر التوثيق مع URLhaus. تحقق من صلاحية المفتاح.' },
+        tryNextKey: true,
       }
     }
     if (response.status === 429) {
       return {
-        source: 'urlhaus',
-        label: 'URLhaus (abuse.ch)',
-        status: 'error',
-        detail: 'تجاوزت خدمة URLhaus حد الطلبات المسموح. حاول لاحقًا.',
+        result: { ...base, status: 'error', detail: 'تجاوزت خدمة URLhaus حد الطلبات المسموح. حاول لاحقًا.' },
+        tryNextKey: true,
       }
     }
     if (!response.ok) {
       return {
-        source: 'urlhaus',
-        label: 'URLhaus (abuse.ch)',
-        status: 'error',
-        detail: `استجابة غير متوقعة من URLhaus (${response.status}).`,
+        result: { ...base, status: 'error', detail: `استجابة غير متوقعة من URLhaus (${response.status}).` },
+        tryNextKey: response.status >= 500,
       }
     }
 
@@ -69,22 +61,25 @@ export async function urlhausLookup(url: string): Promise<SourceResult> {
 
     if (status === 'no_results') {
       return {
-        source: 'urlhaus',
-        label: 'URLhaus (abuse.ch)',
-        status: 'not_found',
-        verdict: 'unknown',
-        detail: 'الرابط غير مدرج في قاعدة URLhaus. عدم الإدراج لا يعني أن الرابط آمن.',
+        result: {
+          ...base,
+          status: 'not_found',
+          verdict: 'unknown',
+          detail: 'الرابط غير مدرج في قاعدة URLhaus. عدم الإدراج لا يعني أن الرابط آمن.',
+        },
+        tryNextKey: false,
+      }
+    }
+    if (status === 'invalid_auth') {
+      return {
+        result: { ...base, status: 'error', detail: 'مفتاح URLhaus غير صالح.' },
+        tryNextKey: true,
       }
     }
     if (status !== 'ok') {
       return {
-        source: 'urlhaus',
-        label: 'URLhaus (abuse.ch)',
-        status: 'error',
-        detail:
-          status === 'invalid_auth'
-            ? 'مفتاح URLhaus غير صالح.'
-            : 'لم تُرجع URLhaus نتيجة صالحة لهذا الرابط.',
+        result: { ...base, status: 'error', detail: 'لم تُرجع URLhaus نتيجة صالحة لهذا الرابط.' },
+        tryNextKey: false,
       }
     }
 
@@ -101,22 +96,44 @@ export async function urlhausLookup(url: string): Promise<SourceResult> {
     }
 
     return {
-      source: 'urlhaus',
-      label: 'URLhaus (abuse.ch)',
-      status: 'ok',
-      verdict: mapped.verdict,
-      detail: `أدرجت URLhaus الرابط كتهديد من نوع: ${String(data.threat ?? 'غير محدد')}.`,
-      raw,
+      result: {
+        ...base,
+        status: 'ok',
+        verdict: mapped.verdict,
+        detail: `أدرجت URLhaus الرابط كتهديد من نوع: ${String(data.threat ?? 'غير محدد')}.`,
+        raw,
+      },
+      tryNextKey: false,
     }
   } catch (error) {
     const timedOut = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')
     return {
-      source: 'urlhaus',
-      label: 'URLhaus (abuse.ch)',
-      status: 'error',
-      detail: timedOut
-        ? 'انتهت مهلة الاتصال بـ URLhaus.'
-        : 'تعذر الاتصال بخدمة URLhaus.',
+      result: {
+        ...base,
+        status: 'error',
+        detail: timedOut ? 'انتهت مهلة الاتصال بـ URLhaus.' : 'تعذر الاتصال بخدمة URLhaus.',
+      },
+      tryNextKey: false,
     }
   }
+}
+
+export async function urlhausLookup(url: string): Promise<SourceResult> {
+  const keys = urlhausKeys()
+  if (keys.length === 0) {
+    return {
+      source: 'urlhaus',
+      label: 'URLhaus (abuse.ch)',
+      status: 'not_configured',
+      detail: 'لم يتم إعداد مفتاح URLhaus على الخادم بعد.',
+    }
+  }
+
+  let lastResult: SourceResult | null = null
+  for (const key of keys) {
+    const { result, tryNextKey } = await lookupWithKey(key, url)
+    if (!tryNextKey) return result
+    lastResult = result
+  }
+  return lastResult!
 }

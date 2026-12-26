@@ -157,8 +157,8 @@ export function FactChecker() {
             />
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
               <p className="max-w-xl text-xs leading-relaxed text-muted-foreground">
-                يفكّك حِرْز الادعاء إلى عبارات قابلة للتحقق، ويبحث على الويب عبر OpenRouter (Qwen + أداة البحث) للحصول على مصادر
-                حديثة، ثم يصنّف النتيجة ويُرفق روابطها. لا يُخترع أي مصدر عند غياب الدليل.
+                يفكّك حِرْز الادعاء إلى عبارات قابلة للتحقق، ويبحث على الويب (أخبار Google وويكيبيديا وBing) للحصول على مصادر
+                حديثة، ثم يحلّلها نموذج ذكاء اصطناعي ويصنّف النتيجة ويُرفق روابطها. لا يُخترع أي مصدر عند غياب الدليل.
               </p>
               <button
                 type="submit"

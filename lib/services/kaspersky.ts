@@ -5,8 +5,14 @@ const TIMEOUT_MS = 15000
 
 export type KasperskyKind = 'hash' | 'url' | 'domain' | 'ip'
 
+function kasperskyKeys() {
+  return [process.env.KASPERSKY_API_KEY, process.env.KASPERSKY_API_KEY_2].filter(
+    (key, index, list): key is string => Boolean(key) && list.indexOf(key) === index,
+  )
+}
+
 export function isKasperskyConfigured() {
-  return Boolean(process.env.KASPERSKY_API_KEY)
+  return kasperskyKeys().length > 0
 }
 
 interface ZoneInfo {
@@ -39,19 +45,16 @@ function pickObject(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null
 }
 
-export async function kasperskyLookup(kind: KasperskyKind, request: string): Promise<SourceResult> {
-  const apiKey = process.env.KASPERSKY_API_KEY
-  if (!apiKey) {
-    return {
-      source: 'kaspersky',
-      label: 'Kaspersky OpenTIP',
-      status: 'not_configured',
-      detail: 'لم يتم إعداد مفتاح Kaspersky OpenTIP على الخادم بعد.',
-    }
-  }
+const RETRYABLE_STATUSES = new Set([401, 403, 429])
 
+async function lookupWithKey(
+  apiKey: string,
+  kind: KasperskyKind,
+  request: string,
+): Promise<{ result: SourceResult; tryNextKey: boolean }> {
   const query = new URLSearchParams({ request }).toString()
   const url = `${BASE_URL}/search/${kind}?${query}`
+  const base = { source: 'kaspersky', label: 'Kaspersky OpenTIP' } as const
 
   try {
     const response = await fetch(url, {
@@ -66,53 +69,45 @@ export async function kasperskyLookup(kind: KasperskyKind, request: string): Pro
 
     if (response.status === 404) {
       return {
-        source: 'kaspersky',
-        label: 'Kaspersky OpenTIP',
-        status: 'not_found',
-        verdict: 'unknown',
-        detail: 'لا توجد بيانات معروفة عن هذا العنصر في Kaspersky OpenTIP.',
+        result: {
+          ...base,
+          status: 'not_found',
+          verdict: 'unknown',
+          detail: 'لا توجد بيانات معروفة عن هذا العنصر في Kaspersky OpenTIP.',
+        },
+        tryNextKey: false,
       }
     }
     if (response.status === 401 || response.status === 403) {
       return {
-        source: 'kaspersky',
-        label: 'Kaspersky OpenTIP',
-        status: 'error',
-        detail: 'تعذر التوثيق مع Kaspersky OpenTIP. تحقق من صلاحية المفتاح.',
+        result: { ...base, status: 'error', detail: 'تعذر التوثيق مع Kaspersky OpenTIP. تحقق من صلاحية المفتاح.' },
+        tryNextKey: true,
       }
     }
     if (response.status === 429) {
       return {
-        source: 'kaspersky',
-        label: 'Kaspersky OpenTIP',
-        status: 'error',
-        detail: 'تجاوزت خدمة Kaspersky الحد المسموح من الطلبات. حاول لاحقًا.',
+        result: { ...base, status: 'error', detail: 'تجاوزت خدمة Kaspersky الحد المسموح من الطلبات. حاول لاحقًا.' },
+        tryNextKey: true,
       }
     }
     if (response.status === 400) {
       return {
-        source: 'kaspersky',
-        label: 'Kaspersky OpenTIP',
-        status: 'error',
-        detail: 'رفضت Kaspersky الطلب لعدم صحة الصيغة المدخلة.',
+        result: { ...base, status: 'error', detail: 'رفضت Kaspersky الطلب لعدم صحة الصيغة المدخلة.' },
+        tryNextKey: false,
       }
     }
     if (!response.ok) {
       return {
-        source: 'kaspersky',
-        label: 'Kaspersky OpenTIP',
-        status: 'error',
-        detail: `استجابة غير متوقعة من Kaspersky (${response.status}).`,
+        result: { ...base, status: 'error', detail: `استجابة غير متوقعة من Kaspersky (${response.status}).` },
+        tryNextKey: response.status >= 500,
       }
     }
 
     const data = pickObject(await response.json())
     if (!data) {
       return {
-        source: 'kaspersky',
-        label: 'Kaspersky OpenTIP',
-        status: 'error',
-        detail: 'تعذر قراءة استجابة Kaspersky.',
+        result: { ...base, status: 'error', detail: 'تعذر قراءة استجابة Kaspersky.' },
+        tryNextKey: false,
       }
     }
 
@@ -139,25 +134,49 @@ export async function kasperskyLookup(kind: KasperskyKind, request: string): Pro
     }
 
     return {
-      source: 'kaspersky',
-      label: 'Kaspersky OpenTIP',
-      status: 'ok',
-      verdict: zone.verdict,
-      detail:
-        zone.verdict === 'unknown'
-          ? 'لم تُصنّف Kaspersky هذا العنصر ضمن منطقة معروفة؛ النتيجة غير حاسمة.'
-          : `صنّفت Kaspersky العنصر ضمن المنطقة ${zone.zone}.`,
-      raw,
+      result: {
+        ...base,
+        status: 'ok',
+        verdict: zone.verdict,
+        detail:
+          zone.verdict === 'unknown'
+            ? 'لم تُصنّف Kaspersky هذا العنصر ضمن منطقة معروفة؛ النتيجة غير حاسمة.'
+            : `صنّفت Kaspersky العنصر ضمن المنطقة ${zone.zone}.`,
+        raw,
+      },
+      tryNextKey: false,
     }
   } catch (error) {
     const timedOut = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')
     return {
-      source: 'kaspersky',
-      label: 'Kaspersky OpenTIP',
-      status: 'error',
-      detail: timedOut
-        ? 'انتهت مهلة الاتصال بـ Kaspersky. قد تكون الخدمة بطيئة أو غير متاحة.'
-        : 'تعذر الاتصال بخدمة Kaspersky OpenTIP.',
+      result: {
+        ...base,
+        status: 'error',
+        detail: timedOut
+          ? 'انتهت مهلة الاتصال بـ Kaspersky. قد تكون الخدمة بطيئة أو غير متاحة.'
+          : 'تعذر الاتصال بخدمة Kaspersky OpenTIP.',
+      },
+      tryNextKey: false,
     }
   }
+}
+
+export async function kasperskyLookup(kind: KasperskyKind, request: string): Promise<SourceResult> {
+  const keys = kasperskyKeys()
+  if (keys.length === 0) {
+    return {
+      source: 'kaspersky',
+      label: 'Kaspersky OpenTIP',
+      status: 'not_configured',
+      detail: 'لم يتم إعداد مفتاح Kaspersky OpenTIP على الخادم بعد.',
+    }
+  }
+
+  let lastResult: SourceResult | null = null
+  for (const key of keys) {
+    const { result, tryNextKey } = await lookupWithKey(key, kind, request)
+    if (!tryNextKey) return result
+    lastResult = result
+  }
+  return lastResult!
 }

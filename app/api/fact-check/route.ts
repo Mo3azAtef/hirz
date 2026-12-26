@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { aiChat, extractJson } from '@/lib/services/ai'
 import { parseHttpUrl } from '@/lib/services/url-heuristics'
 import { runUrlScan } from '@/lib/services/scan-url'
+import { searchWeb } from '@/lib/services/web-search'
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
 import type { ScanReport } from '@/lib/types'
 
@@ -115,11 +116,12 @@ function sanitizeEvidence(list: unknown): EvidenceItem[] {
 const SYSTEM_PROMPT = [
   'أنت محلل تحقق من المعلومات في منصة حِرْز. مهمتك تقييم الادعاءات اعتمادًا على بحث ويب حقيقي ومصادر قابلة للمراجعة.',
   'قواعد إلزامية:',
-  '1) استخدم أداة البحث على الويب للتحقق من الادعاءات، ولا تعتمد على معرفتك التدريبية للأحداث الحديثة.',
+  '1) اعتمد على نتائج البحث المرفقة في الطلب كمصادر أولية، ولا تعتمد على معرفتك التدريبية للأحداث الحديثة، ولا تخترع نتائج بحث أو روابط.',
   '2) لا تخترع أي مصدر أو رابط أو اقتباس. إذا لم تجد دليلًا كافيًا فاذكر ذلك صراحةً واختر التصنيف "needs_more_evidence" أو "unproven".',
   '3) فرّق بين الرأي والادعاء القابل للتحقق، وتحقّق من التواريخ (تاريخ النشر مقابل تاريخ الحدث).',
   '4) لا تصف الخبر بأنه كاذب لمجرد عدم العثور عليه.',
   '5) أعد الإجابة بصيغة JSON صالحة فقط حسب المخطط المطلوب، دون أي نص خارج JSON.',
+  '6) اجعل الإجابة موجزة: 5 مصادر كحد أقصى، و3 نقاط لكل من الأدلة المؤيدة والمعارضة، وشرح لا يتجاوز 120 كلمة.',
   'المخطط:',
   '{"verdict":"true|partly_true|misleading|false|unproven|outdated|needs_more_evidence","claim_summary":"...","explanation":"شرح عربي واضح بصيغة ماركداون مبسطة","key_claims":["..."],"supporting_evidence":[{"point":"...","source_title":"...","source_url":"https://...","source_date":"YYYY-MM-DD أو غير معروف"}],"opposing_evidence":[...],"sources":[{"title":"...","publisher":"...","url":"https://...","published_at":"...","role":"تأييد أو نفي أو سياق","checked_at":"YYYY-MM-DD"}],"dates_note":"...","confidence":0-100,"limitations":"...","sharing_advice":"..."}',
 ].join('\n')
@@ -150,6 +152,21 @@ export async function POST(request: NextRequest) {
   }
 
   const today = new Date().toISOString().slice(0, 10)
+  const searchQuery = looksLikeLink
+    ? [linkReport?.targetDetail, input.trim()].filter(Boolean).join(' ').slice(0, 300)
+    : input.slice(0, 300)
+  const webResults = await searchWeb(searchQuery)
+  const webContext =
+    webResults.length > 0
+      ? [
+          'نتائج بحث ويب أولية جُمعت آليًا (قد تكون غير دقيقة أو ناقصة؛ تحقق منها ولا تخترع مصادر خارجها، وانسخ روابط المصادر حرفيًا كما وردت هنا دون اختصارها إلى الصفحة الرئيسية):',
+          ...webResults.map(
+            (item, index) =>
+              `${index + 1}) ${item.title}${item.publisher ? ` — ${item.publisher}` : ''}${item.publishedAt ? ` — ${item.publishedAt}` : ''}\n   ${item.url}\n   ${item.snippet.slice(0, 300)}`,
+          ),
+        ].join('\n')
+      : 'لم يُرجع البحث الآلي نتائج. إن لم تكفِ معرفتك العامة للحقيقة المستقرة فاذكر ذلك في limitations واختر needs_more_evidence.'
+
   const prompt = looksLikeLink
     ? [
         `رابط خبر/منشور للتحقق: ${input.trim()}`,
@@ -159,6 +176,8 @@ export async function POST(request: NextRequest) {
           ? `نتيجة فحص الرابط: التصنيف=${linkReport.verdict}، الخطورة=${linkReport.severity}، النطاق=${linkReport.targetDetail || ''}.`
           : '',
         'تحقق من الادعاء الأساسي في الرابط بمقارنته مع مصادر مستقلة، وابحث عن تاريخ النشر مقابل تاريخ الواقعة. إن تعذر الوصول إلى محتوى الرابط فقل ذلك صراحةً.',
+        '',
+        webContext,
         `تاريخ اليوم: ${today}`,
       ]
         .filter(Boolean)
@@ -166,15 +185,16 @@ export async function POST(request: NextRequest) {
     : [
         `الادعاء أو النص المطلوب التحقق منه:\n"""${input}"""`,
         '',
-        'حدّد الادعاء الأساسي وفكّكه إلى ادعاءات قابلة للتحقق، وابحث في الويب عن أدلة مؤيدة ومعارضة من مصادر مستقلة، ثم أعد التقرير وفق المخطط.',
+        'حدّد الادعاء الأساسي وفكّكه إلى ادعاءات قابلة للتحقق، واستخدم نتائج البحث المرفقة لأدلة مؤيدة ومعارضة من مصادر مستقلة، ثم أعد التقرير وفق المخطط.',
+        '',
+        webContext,
         `تاريخ اليوم: ${today}`,
       ].join('\n')
 
   const result = await aiChat({
     system: SYSTEM_PROMPT,
     prompt,
-    search: true,
-    maxTokens: 2400,
+    maxTokens: 4096,
     temperature: 0.1,
     timeoutMs: 90000,
   })
@@ -192,7 +212,10 @@ export async function POST(request: NextRequest) {
   }
 
   const json = extractJson<AiFactJson>(result.text)
-  const fallbackSources = result.sources.map((source) => ({ title: source.title, url: source.url }))
+  const fallbackSources = [
+    ...result.sources.map((source) => ({ title: source.title, url: source.url })),
+    ...webResults.map((item) => ({ title: item.title, url: item.url })),
+  ]
 
   if (!json) {
     return NextResponse.json({
@@ -204,7 +227,9 @@ export async function POST(request: NextRequest) {
         verdict: 'needs_more_evidence',
         verdictLabel: VERDICTS.needs_more_evidence,
         claimSummary: input.slice(0, 240),
-        explanation: result.text,
+        explanation: /^\s*[{\[]/.test(result.text)
+          ? 'تعذر تنظيم إجابة النموذج بالكامل، لذلك لم يُعتمد تصنيف نهائي. أعد المحاولة للحصول على تقرير منظم.'
+          : result.text,
         keyClaims: [],
         supportingEvidence: [],
         opposingEvidence: [],
