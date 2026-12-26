@@ -64,29 +64,37 @@ function normalizeVerdict(raw: unknown, text: string): VerdictKey {
   return found ? found[0] : 'needs_more_evidence'
 }
 
-function sanitizeSources(list: unknown, fallback: { title: string; url: string }[]): FactSource[] {
+function normalizeUrl(raw: string): string | null {
+  try {
+    const parsed = new URL(raw)
+    if (!/^https?:$/.test(parsed.protocol)) return null
+    return parsed.toString()
+  } catch {
+    return null
+  }
+}
+
+// Only URLs that came from the internal search (or the user's own link) may be cited, so a model cannot invent sources.
+function sanitizeSources(list: unknown, fallback: { title: string; url: string }[], allowed: Set<string>): FactSource[] {
   const seen = new Set<string>()
   const out: FactSource[] = []
   const push = (source: FactSource) => {
-    try {
-      const parsed = new URL(source.url)
-      if (!/^https?:$/.test(parsed.protocol)) return
-      if (seen.has(parsed.toString())) return
-      seen.add(parsed.toString())
-      out.push({ ...source, url: parsed.toString() })
-    } catch {
-      // ignore invalid URL
-    }
+    const normalized = normalizeUrl(source.url)
+    if (!normalized || seen.has(normalized)) return
+    seen.add(normalized)
+    out.push({ ...source, url: normalized })
   }
   if (Array.isArray(list)) {
     for (const item of list) {
       if (!item || typeof item !== 'object') continue
       const source = item as Record<string, unknown>
       if (typeof source.url !== 'string') continue
+      const normalized = normalizeUrl(source.url)
+      if (!normalized || !allowed.has(normalized)) continue
       push({
-        title: typeof source.title === 'string' && source.title ? source.title : source.url,
+        title: typeof source.title === 'string' && source.title ? source.title : normalized,
         publisher: typeof source.publisher === 'string' ? source.publisher : undefined,
-        url: source.url,
+        url: normalized,
         published_at: typeof source.published_at === 'string' ? source.published_at : undefined,
         role: typeof source.role === 'string' ? source.role : undefined,
         checked_at: typeof source.checked_at === 'string' ? source.checked_at : new Date().toISOString().slice(0, 10),
@@ -97,17 +105,18 @@ function sanitizeSources(list: unknown, fallback: { title: string; url: string }
   return out.slice(0, 12)
 }
 
-function sanitizeEvidence(list: unknown): EvidenceItem[] {
+function sanitizeEvidence(list: unknown, allowed: Set<string>): EvidenceItem[] {
   if (!Array.isArray(list)) return []
   return list
     .filter((item) => item && typeof item === 'object' && typeof (item as EvidenceItem).point === 'string')
     .slice(0, 8)
     .map((item) => {
       const entry = item as Record<string, unknown>
+      const rawUrl = typeof entry.source_url === 'string' ? normalizeUrl(entry.source_url) : null
       return {
         point: String(entry.point).slice(0, 700),
         source_title: typeof entry.source_title === 'string' ? entry.source_title : undefined,
-        source_url: typeof entry.source_url === 'string' && /^https?:\/\//.test(entry.source_url) ? entry.source_url : undefined,
+        source_url: rawUrl && allowed.has(rawUrl) ? rawUrl : undefined,
         source_date: typeof entry.source_date === 'string' ? entry.source_date : undefined,
       }
     })
@@ -121,7 +130,7 @@ const SYSTEM_PROMPT = [
   '3) فرّق بين الرأي والادعاء القابل للتحقق، وتحقّق من التواريخ (تاريخ النشر مقابل تاريخ الحدث).',
   '4) لا تصف الخبر بأنه كاذب لمجرد عدم العثور عليه.',
   '5) أعد الإجابة بصيغة JSON صالحة فقط حسب المخطط المطلوب، دون أي نص خارج JSON.',
-  '6) اجعل الإجابة موجزة: 5 مصادر كحد أقصى، و3 نقاط لكل من الأدلة المؤيدة والمعارضة، وشرح لا يتجاوز 120 كلمة.',
+  '6) اجعل الإجابة موجزة: 3 مصادر كحد أقصى، ونقطتان لكل من الأدلة المؤيدة والمعارضة، وشرح لا يتجاوز 100 كلمة. لا تكرر الروابط الطويلة (مثل روابط Google News) في أكثر من موضع.',
   'المخطط:',
   '{"verdict":"true|partly_true|misleading|false|unproven|outdated|needs_more_evidence","claim_summary":"...","explanation":"شرح عربي واضح بصيغة ماركداون مبسطة","key_claims":["..."],"supporting_evidence":[{"point":"...","source_title":"...","source_url":"https://...","source_date":"YYYY-MM-DD أو غير معروف"}],"opposing_evidence":[...],"sources":[{"title":"...","publisher":"...","url":"https://...","published_at":"...","role":"تأييد أو نفي أو سياق","checked_at":"YYYY-MM-DD"}],"dates_note":"...","confidence":0-100,"limitations":"...","sharing_advice":"..."}',
 ].join('\n')
@@ -156,11 +165,16 @@ export async function POST(request: NextRequest) {
     ? [linkReport?.targetDetail, input.trim()].filter(Boolean).join(' ').slice(0, 300)
     : input.slice(0, 300)
   const webResults = await searchWeb(searchQuery)
+  const allowedSourceUrls = new Set(
+    [...webResults.map((item) => normalizeUrl(item.url)), looksLikeLink ? normalizeUrl(input.trim()) : null].filter(
+      (url): url is string => Boolean(url),
+    ),
+  )
   const webContext =
     webResults.length > 0
       ? [
           'نتائج بحث ويب أولية جُمعت آليًا (قد تكون غير دقيقة أو ناقصة؛ تحقق منها ولا تخترع مصادر خارجها، وانسخ روابط المصادر حرفيًا كما وردت هنا دون اختصارها إلى الصفحة الرئيسية):',
-          ...webResults.map(
+          ...webResults.slice(0, 8).map(
             (item, index) =>
               `${index + 1}) ${item.title}${item.publisher ? ` — ${item.publisher}` : ''}${item.publishedAt ? ` — ${item.publishedAt}` : ''}\n   ${item.url}\n   ${item.snippet.slice(0, 300)}`,
           ),
@@ -194,7 +208,7 @@ export async function POST(request: NextRequest) {
   const result = await aiChat({
     system: SYSTEM_PROMPT,
     prompt,
-    maxTokens: 4096,
+    maxTokens: 6000,
     temperature: 0.1,
     timeoutMs: 90000,
   })
@@ -233,7 +247,7 @@ export async function POST(request: NextRequest) {
         keyClaims: [],
         supportingEvidence: [],
         opposingEvidence: [],
-        sources: sanitizeSources([], fallbackSources),
+        sources: sanitizeSources([], fallbackSources, allowedSourceUrls),
         datesNote: 'لم يتوفر تحليل منظم للتواريخ.',
         confidence: 0,
         limitations: 'أعاد النموذج إجابة غير منظمة، لذلك لم يُعتمد تصنيف نهائي.',
@@ -259,9 +273,9 @@ export async function POST(request: NextRequest) {
       claimSummary: typeof json.claim_summary === 'string' ? json.claim_summary.slice(0, 600) : input.slice(0, 240),
       explanation: typeof json.explanation === 'string' ? json.explanation : '',
       keyClaims: Array.isArray(json.key_claims) ? json.key_claims.filter((c) => typeof c === 'string').slice(0, 8) : [],
-      supportingEvidence: sanitizeEvidence(json.supporting_evidence),
-      opposingEvidence: sanitizeEvidence(json.opposing_evidence),
-      sources: sanitizeSources(json.sources, fallbackSources),
+      supportingEvidence: sanitizeEvidence(json.supporting_evidence, allowedSourceUrls),
+      opposingEvidence: sanitizeEvidence(json.opposing_evidence, allowedSourceUrls),
+      sources: sanitizeSources(json.sources, fallbackSources, allowedSourceUrls),
       datesNote: typeof json.dates_note === 'string' ? json.dates_note : '',
       confidence,
       limitations:

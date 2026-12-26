@@ -40,9 +40,9 @@ pnpm build  # بناء الإنتاج
 | `SUPABASE_SERVICE_ROLE_KEY` | إنشاء الحسابات وتأكيد البريد عبر Admin API + البذر | نعم لتسجيل الحساب والبذر |
 | `KASPERSKY_API_KEY` | OpenTIP: سمعة البصمات/الروابط/النطاقات/IP | اختياري — بدونه تظهر المصادر «غير مهيأة» |
 | `URLHAUS_AUTH_KEY` | URLhaus API | اختياري |
-| `OPENROUTER_API_KEY` | Qwen + أداة `openrouter:web_search` | اختياري — بدونه يُستخدم AI Gateway ثم رسالة واضحة |
+| `OPENROUTER_API_KEY_3` | Qwen عبر OpenRouter (بدون بحث مدفوع) | اختياري — بدونه يُستخدم AI Gateway ثم رسالة واضحة |
 | `OPENROUTER_MODEL` | معرّف نموذج Qwen على OpenRouter | اختياري |
-| `AI_GATEWAY_MODEL` / `AI_GATEWAY_SEARCH_MODEL` | نماذج Gateway البديلة | اختياري |
+| `AI_GATEWAY_MODEL` | نموذج Gateway البديل | اختياري |
 | `NEXT_PUBLIC_APP_URL` | عنوان التطبيق العام | اختياري |
 
 > المفاتيح السرية تُقرأ على الخادم فقط. لا توجد مفاتيح في الواجهة أو المستودع.

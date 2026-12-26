@@ -96,7 +96,7 @@ export function FactChecker() {
       } else {
         setAiMessage(
           payload.message ||
-            'خدمة التحقق بالذكاء الاصطناعي والبحث على الويب غير مهيأة حاليًا. أضف OPENROUTER_API_KEY على الخادم لتفعيلها.',
+            'خدمة التحقق بالذكاء الاصطناعي غير مهيأة حاليًا. أضف مفتاح OpenRouter على الخادم لتفعيلها.',
         )
       }
     } catch (err) {

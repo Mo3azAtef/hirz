@@ -37,7 +37,7 @@
 - [x] HIBP يعمل دون مفتاح.
 - [ ] Kaspersky OpenTIP — ينتظر `KASPERSKY_API_KEY` (المسار جاهز ويظهر «غير مهيأ» بدونه).
 - [ ] URLhaus — ينتظر `URLHAUS_AUTH_KEY`.
-- [ ] OpenRouter/Qwen — ينتظر `OPENROUTER_API_KEY` (أو رصيد Gateway)؛ بدونه تظهر رسالة واضحة.
+- [x] OpenRouter/Qwen — `OPENROUTER_API_KEY_3` مع `OPENROUTER_MODEL=qwen/qwen3-32b` (النسخة المجانية أُلغيت وتُحوَّل تلقائيًا) بدون أدوات بحث مدفوعة.
 - [ ] Vercel AI Gateway — متصل لكنه يعيد `customer_verification_required` لغياب الرصيد.
 
 ## قبل النشر النهائي

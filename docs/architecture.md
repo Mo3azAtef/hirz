@@ -16,7 +16,7 @@ Next.js 16 App Router (Vercel)
    │     ├─ /api/scan/url        → Kaspersky url+domain + URLhaus + heuristics
    │     ├─ /api/scan/domain|ip  → Kaspersky domain/ip
    │     ├─ /api/analyze/message → قواعد عربية + تفسير AI اختياري بموافقة
-   │     ├─ /api/fact-check      → Qwen + openrouter:web_search (أو Gateway/Perplexity) → JSON منظم
+   │     ├─ /api/fact-check      → Qwen (OpenRouter، بدون بحث مدفوع) + بحث داخلي مجاني → JSON منظم
    │     ├─ /api/ai/chat         → المساعد الذكي
    │     ├─ /api/passwords/range → HIBP k-anonymity proxy
    │     ├─ /api/report-threat   → إدراج بلاغ عبر جلسة المستخدم (RLS)

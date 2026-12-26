@@ -75,6 +75,9 @@ async function searchBing(query: string): Promise<WebSearchResult[]> {
   return results
 }
 
+// Google News RSS article links are long redirect blobs (often 900+ chars) that bloat the model prompt and are unusable as citations.
+const MAX_RESULT_URL_LENGTH = 220
+
 async function searchGoogleNews(query: string): Promise<WebSearchResult[]> {
   const response = await fetchWithTimeout(
     `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=ar&gl=EG&ceid=EG:ar`,
@@ -88,6 +91,7 @@ async function searchGoogleNews(query: string): Promise<WebSearchResult[]> {
     const pubDate = item.match(/<pubDate>([\s\S]*?)<\/pubDate>/)?.[1]
     const source = item.match(/<source[^>]*>([\s\S]*?)<\/source>/)?.[1]
     if (!title || !link) continue
+    if (link.trim().length > MAX_RESULT_URL_LENGTH) continue
     results.push({
       title: stripHtml(title.replace(/<!\[CDATA\[|\]\]>/g, '')),
       url: link.trim(),
@@ -149,6 +153,7 @@ export async function searchWeb(query: string): Promise<WebSearchResult[]> {
   for (const entry of settled) {
     if (entry.status !== 'fulfilled') continue
     for (const item of entry.value) {
+      if (item.url.length > 500) continue
       try {
         const parsed = new URL(item.url)
         if (isBlockedHost(parsed.hostname)) continue

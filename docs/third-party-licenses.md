@@ -33,8 +33,8 @@
 |---|---|---|---|
 | Kaspersky OpenTIP API | استخدام وفق شروط Kaspersky؛ يتطلب مفتاح API | سمعة البصمات والروابط والنطاقات وعناوين IP | لا Sandbox؛ حدود حصص حسب الاشتراك؛ البيانات قد تتأخر |
 | URLhaus (abuse.ch) | استخدام وفق شروط abuse.ch؛ يتطلب Auth-Key | مطابقة روابط التهديدات | تغطية محدودة للروابط النشطة المعروفة |
-| OpenRouter | شروط OpenRouter + رصيد | Qwen + أداة `openrouter:web_search` | التكلفة حسب النموذج والبحث؛ قد يتعطل البحث |
-| Vercel AI Gateway | شروط Vercel | بديل للنماذج والبحث | يتطلب رصيدًا/تحقق حساب |
+| OpenRouter | شروط OpenRouter | Qwen عبر Chat Completions دون أدوات بحث مدفوعة | الحصة المجانية محدودة يوميًا؛ قد يرفض المزوّد الطلب عند الازدحام |
+| Vercel AI Gateway | شروط Vercel | بديل لنماذج Qwen | يتطلب رصيدًا/تحقق حساب |
 | Have I Been Pwned (Pwned Passwords) | استخدام مجاني وفق شروط HIBP؛ لا مفتاح لنطاق Range | فحص تسريب كلمات المرور | لا يشمل بحث البريد؛ القاعدة غير شاملة |
 | Supabase | شروط Supabase (Postgres + Auth) | البيانات والمصادقة | حسب خطة المشروع |
 | Vercel | شروط Vercel | الاستضافة | حسب الخطة |

@@ -2,7 +2,7 @@
 
 ## إدارة الأسرار
 
-- المفاتيح (`KASPERSKY_API_KEY`، `URLHAUS_AUTH_KEY`، `OPENROUTER_API_KEY`، `SUPABASE_SERVICE_ROLE_KEY`) تُقرأ داخل Route Handlers / سكربت البذر فقط، ولا تُصدَّر لأي مكوّن عميل ولا تدخل ملفات `NEXT_PUBLIC_*`.
+- المفاتيح (`KASPERSKY_API_KEY`، `URLHAUS_AUTH_KEY`، `OPENROUTER_API_KEY_3`، `SUPABASE_SERVICE_ROLE_KEY`) تُقرأ داخل Route Handlers / سكربت البذر فقط، ولا تُصدَّر لأي مكوّن عميل ولا تدخل ملفات `NEXT_PUBLIC_*`.
 - لا توجد قيم سرية مكتوبة في الكود أو README أو المستودع؛ `.env.example` يحوي أسماء المتغيرات فقط.
 - الأخطاء تُسجَّل بمعرّفات مختصرة (مثل `error.code`) دون كشف الرسالة الخام التي قد تحتوي تفاصيل مزوّد.
 
