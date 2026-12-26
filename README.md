@@ -75,6 +75,9 @@ node scripts/seed.mjs
 
 المشروع جاهز للنشر على Vercel: أضف متغيرات البيئة في إعدادات المشروع ثم انشر. لا يحتاج خادمًا دائمًا؛ كل التكاملات الخارجية عبر Route Handlers.
 
+- النسخة المنشورة: <https://hirz-nu.vercel.app>
+- المستودع مفتوح المصدر على GitHub برخصة MIT — راجع [LICENSE](LICENSE).
+
 ## التوثيق
 
 - `docs/architecture.md` — البنية والمكونات.

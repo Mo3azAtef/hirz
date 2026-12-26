@@ -1,7 +1,8 @@
 {
-  "name": "my-project",
+  "name": "hirz",
   "version": "0.1.0",
-  "private": true,
+  "private": false,
+  "license": "MIT",
   "packageManager": "pnpm@12.3.4",
   "scripts": {
     "dev": "next dev",
