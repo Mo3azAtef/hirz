@@ -1,0 +1,143 @@
+import { ExternalLink, Globe } from 'lucide-react'
+import { PageHeader } from '@/components/page-header'
+
+export const metadata = { title: 'مصادر البيانات والتقنيات' }
+
+const SOURCES = [
+  {
+    name: 'Kaspersky OpenTIP',
+    role: 'سمعة بصمات الملفات والروابط والنطاقات وعناوين IP.',
+    docs: 'https://opentip.kaspersky.com/',
+    provides: 'تصنيف منطقة (Zone) وتفاصيل وصفية للعناصر المطلوبة عبر /api/v1/search/hash|url|domain|ip.',
+    limits: 'يتطلب مفتاح API صالحًا. النتائج غير المتاحة أو الرمادية تعني «غير معروف». لا نستخدم مسار /scan/file لأنه يعتمد Sandbox خارج نطاق النسخة الحالية. الملف نفسه لا يُرسل.',
+    key: 'نعم — KASPERSKY_API_KEY',
+    reviewed: '2026-12-26',
+  },
+  {
+    name: 'URLhaus (abuse.ch)',
+    role: 'مطابقة الرابط مع قائمة روابط توزيع البرمجيات الضارة والتصيد.',
+    docs: 'https://urlhaus-api.abuse.ch/',
+    provides: 'query_status (ok / no_results)، حالة الرابط، نوع التهديد، الوسوم، وتاريخ الإضافة.',
+    limits: 'يتطلب Auth-Key. no_results لا تعني أن الرابط آمن. التغطية تركّز على الروابط النشطة المرتبطة بحملات ضارة.',
+    key: 'نعم — URLHAUS_AUTH_KEY',
+    reviewed: '2026-12-26',
+  },
+  {
+    name: 'OpenRouter + Qwen',
+    role: 'تحليل الرسائل المشبوهة، التحقق من المعلومات، تفسير المفاهيم، والمساعد الذكي.',
+    docs: 'https://openrouter.ai/docs',
+    provides: 'Chat Completions مع أداة الخادم openrouter:web_search (engine=auto، max_results=5) عند طلب البحث.',
+    limits: 'يتطلب OPENROUTER_API_KEY ورصيدًا. قد يفشل البحث أو يخطئ النموذج؛ لذلك تُعرض المصادر وحدود التحقق. عند غياب المفتاح نستخدم Vercel AI Gateway إن توفر رصيده.',
+    key: 'نعم — OPENROUTER_API_KEY و OPENROUTER_MODEL',
+    reviewed: '2026-12-26',
+  },
+  {
+    name: 'Vercel AI Gateway',
+    role: 'مسار بديل للذكاء الاصطناعي (Qwen) والبحث (Perplexity Sonar) دون إدارة مفاتيح.',
+    docs: 'https://vercel.com/docs/ai-gateway',
+    provides: 'استدعاء نماذج بمعرّفات مثل alibaba/qwen3.8-flash و perplexity/sonar عبر AI SDK.',
+    limits: 'يحتاج رصيدًا/تسجيل بطاقة على حساب Vercel. إذا لم يتوفر يعرض حِرْز رسالة «غير مفعّل» ولا يستبدل إجابة.',
+    key: 'لا — مصادقة تلقائية عبر Vercel OIDC (مع رصيد)',
+    reviewed: '2026-12-26',
+  },
+  {
+    name: 'Have I Been Pwned — Pwned Passwords',
+    role: 'معرفة ما إذا كانت كلمة المرور ظهرت في تسريبات معروفة.',
+    docs: 'https://haveibeenpwned.com/API/v3#PwnedPasswords',
+    provides: 'نطاق k-anonymity: يُرسل أول 5 أحرف من SHA-1 فقط، ويعاد نطاق من البصمات الجزئية مع Add-Padding.',
+    limits: 'لا يتطلب مفتاحًا لنطاق Pwned Passwords. عدم الظهور لا يعني الأمان. لا نبحث عن البريد الإلكتروني أو حسابات المستخدمين.',
+    key: 'لا',
+    reviewed: '2026-12-26',
+  },
+  {
+    name: 'zxcvbn',
+    role: 'قياس قوة كلمات المرور محليًا داخل المتصفح.',
+    docs: 'https://github.com/dropbox/zxcvbn',
+    provides: 'درجة 0-4، تحذير، اقتراحات، وتقديرات زمن التخمين.',
+    limits: 'قواميسه الإنجليزية أولًا؛ لا نعتبر دقته على الأنماط العربية مساوية للإنجليزية ونوضح ذلك في الواجهة.',
+    key: 'لا',
+    reviewed: '2026-12-26',
+  },
+  {
+    name: '@zxing/browser',
+    role: 'قراءة رموز QR من الصورة أو الكاميرا داخل المتصفح.',
+    docs: 'https://github.com/zxing-js/browser',
+    provides: 'decoder لرموز QR من فيديو الكاميرا أو صورة.',
+    limits: 'قد تفشل الرموز الضعيفة. الكاميرا تتطلب إذنًا صريحًا ولا تُرسل الصورة للخادم.',
+    key: 'لا',
+    reviewed: '2026-12-26',
+  },
+  {
+    name: 'exifr',
+    role: 'قراءة البيانات الوصفية EXIF للصور في المتصفح.',
+    docs: 'https://github.com/MikeKovarik/exifr',
+    provides: 'تواريخ الالتقاط، الكاميرا، البرنامج، وإحداثيات GPS.',
+    limits: 'البيانات قد تكون محذوفة أو معدّلة. لا نعرض حكمًا على أصالة الصورة.',
+    key: 'لا',
+    reviewed: '2026-12-26',
+  },
+  {
+    name: 'Supabase',
+    role: 'قاعدة بيانات PostgreSQL، المصادقة بالبريد وكلمة المرور، RLS، والمخطط المخزّن في supabase/migrations.',
+    docs: 'https://supabase.com/docs',
+    provides: 'PostgREST + Auth عبر @supabase/ssr و @supabase/supabase-js.',
+    limits: 'سياسات RLS تعزل بيانات كل مستخدم؛ لوحة الإدارة تتطلب دور admin يتحقق منه الخادم وقاعدة البيانات.',
+    key: 'نعم — عنوان المشروع والمفاتيح العامة/الخدمية على الخادم',
+    reviewed: '2026-12-26',
+  },
+]
+
+export default function SourcesPage() {
+  return (
+    <div>
+      <PageHeader
+        icon={Globe}
+        eyebrow="الشفافية"
+        title="مصادر البيانات والتقنيات"
+        description="قائمة المصادر الخارجية والمكتبات المستخدمة: دورها في حِرْز، ما توفره، حدود استخدامها، هل تحتاج مفتاحًا، وتاريخ آخر مراجعة للتكامل."
+      />
+
+      <div className="space-y-4">
+        {SOURCES.map((source) => (
+          <article key={source.name} className="card-surface p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold" dir="ltr">
+                  {source.name}
+                </h2>
+                <p className="mt-1 text-sm text-muted-foreground">{source.role}</p>
+              </div>
+              <span className={`rounded-full border px-2.5 py-1 text-[11px] font-medium ${source.key.startsWith('نعم') ? 'border-verdict-medium/35 bg-verdict-medium/10 text-verdict-medium' : 'border-verdict-safe/35 bg-verdict-safe/10 text-verdict-safe'}`}>
+                {source.key}
+              </span>
+            </div>
+            <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
+              <div>
+                <dt className="text-xs text-muted-foreground">ما الذي يوفره</dt>
+                <dd className="mt-1 leading-relaxed text-foreground/90">{source.provides}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">حدود الاستخدام</dt>
+                <dd className="mt-1 leading-relaxed text-muted-foreground">{source.limits}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">التوثيق وآخر مراجعة</dt>
+                <dd className="mt-1 space-y-1">
+                  <a href={source.docs} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 text-primary hover:underline" dir="ltr">
+                    {source.docs.replace('https://', '')} <ExternalLink className="size-3" aria-hidden="true" />
+                  </a>
+                  <p className="text-xs text-muted-foreground">{source.reviewed}</p>
+                </dd>
+              </div>
+            </dl>
+          </article>
+        ))}
+      </div>
+
+      <p className="mt-5 text-xs leading-relaxed text-muted-foreground">
+        لم تُضف أي خدمات خارجية إضافية لمجرد زيادة العدد. كل تكامل موثّق بحدوده، والمفاتيح السرية تُقرأ على الخادم فقط ولا تظهر
+        للمتصفح. التواريخ أعلاه تشير إلى آخر مراجعة لهذا التوثيق داخل المشروع، وقد تتغير واجهات المزوّدين بعدها.
+      </p>
+    </div>
+  )
+}
