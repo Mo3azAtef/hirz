@@ -76,8 +76,7 @@ export function FileScanner() {
           </span>
           <p className="text-sm font-semibold">اسحب الملف إلى هنا أو اختره من جهازك</p>
           <p className="mt-1 max-w-md text-xs leading-relaxed text-muted-foreground">
-            الحد الأقصى {MAX_MB} ميجابايت. يُحسب SHA-256 في الخادم ويُستخدم للاستعلام عن السمعة فقط، ولا يُخزَّن الملف أو
-            يُرسل إلى Kaspersky.
+            الحد الأقصى {MAX_MB} ميجابايت. يُرفع الملف كاملًا إلى Kaspersky OpenTIP لفحصه، ولا يُخزَّن على خادم حِرْز.
           </p>
           <input
             ref={inputRef}
@@ -123,19 +122,19 @@ export function FileScanner() {
                 className="brand-gradient inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-[#04121f] transition-opacity hover:opacity-90 disabled:opacity-60"
               >
                 <ScanSearch className="size-4" aria-hidden="true" />
-                {pending ? 'جارٍ الفحص…' : 'افحص السمعة'}
+                {pending ? 'جارٍ الفحص…' : 'افحص الملف'}
               </button>
             </div>
           </div>
         )}
 
         <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
-          ملاحظة: هذه الخدمة تفحص <span className="text-foreground">سمعة الملف عبر بصمته الرقمية</span> وسلامة بنيته، وليست
-          تحليلًا سلوكيًا كاملًا لمحتوى كل ملف جديد. الملفات ذات البصمة غير المعروفة لا تُعتبر آمنة.
+          ملاحظة: تُرفع الملفات كاملةً إلى <span className="text-foreground">Kaspersky OpenTIP</span> لفحصها، مع تحليل
+          بنيوي محلي للنوع الحقيقي والامتداد. تصنيف الملفات الجديدة قد يتأخر دقائق، وعدم وجود تصنيف لا يعني أن الملف آمن.
         </p>
       </div>
 
-      {pending && <LoadingBlock label="جارٍ حساب البصمة والاستعلام عن السمعة…" />}
+      {pending && <LoadingBlock label="جارٍ رفع الملف إلى Kaspersky وقراءة نتيجة الفحص…" />}
       {error && <ErrorNotice message={error} />}
       {report && <ScanResult report={report} savedNote={savedNote} />}
     </div>

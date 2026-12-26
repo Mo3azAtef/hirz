@@ -8,9 +8,9 @@ const TOOLS = [
   {
     href: '/scan/file',
     title: 'فحص الملفات',
-    description: 'تحقق من النوع الحقيقي للملف، احسب بصمة SHA-256، واستعلم عن سمعة البصمة في Kaspersky OpenTIP.',
+    description: 'تحقق من النوع الحقيقي للملف، واحسب بصمته، ثم ارفعه كاملًا إلى Kaspersky OpenTIP لفحصه.',
     icon: FileSearch,
-    tag: 'سمعة بالبصمة',
+    tag: 'رفع وفحص كامل',
   },
   {
     href: '/scan/url',
@@ -89,7 +89,7 @@ export default function ScanHubPage() {
           <p className="mt-1">
             التحليل البنيوي (شكل الرابط، امتداد الملف، الكلمات المشبوهة) يُنفَّذ دائمًا. أما الاستعلامات الخارجية فتعتمد على
             إعداد مفاتيح Kaspersky OpenTIP وURLhaus على الخادم؛ إن لم تكن مهيأة ستظهر بوضوح كـ«غير مهيأة» ولن تُستبدل بنتيجة
-            وهمية. الملفات لا تُرسل إلى Kaspersky ولا تُخزَّن، والروابط لا تُفتح من الخادم.
+            وهمية. تُرفع الملفات المفحوصة كاملةً إلى Kaspersky OpenTIP ولا تُخزَّن على خادمنا، والروابط لا تُفتح من الخادم.
           </p>
           <Link href="/how-it-works" className="mt-2 inline-block text-primary hover:underline">
             اقرأ كيف يعمل حِرْز وحدود كل أداة

@@ -15,10 +15,10 @@ const SOURCES = [
   },
   {
     name: 'Kaspersky OpenTIP',
-    role: 'سمعة بصمات الملفات والروابط والنطاقات وعناوين IP.',
+    role: 'فحص الملفات المرفوعة كاملةً، وسمعة الروابط والنطاقات وعناوين IP.',
     docs: 'https://opentip.kaspersky.com/',
-    provides: 'تصنيف منطقة (Zone) وتفاصيل وصفية للعناصر المطلوبة عبر /api/v1/search/hash|url|domain|ip.',
-    limits: 'يتطلب مفتاح API صالحًا. النتائج غير المتاحة أو الرمادية تعني «غير معروف». لا نستخدم مسار /scan/file لأنه يعتمد Sandbox خارج نطاق النسخة الحالية. الملف نفسه لا يُرسل.',
+    provides: 'فحص الملفات عبر /api/v1/scan/file وقراءة النتيجة من /api/v1/getresult/file، وتصنيف المنطقة (Zone) وتفاصيل العناصر عبر /api/v1/search/hash|url|domain|ip.',
+    limits: 'يتطلب مفتاح API صالحًا. تُرفع الملفات المفحوصة كاملةً إلى Kaspersky OpenTIP ولا نخزّنها نحن. قد يستغرق تصنيف الملفات الجديدة دقائق، والنتائج الرمادية أو غير المصنّفة تعني «غير معروف».',
     key: 'نعم — KASPERSKY_API_KEY',
     reviewed: '2026-12-26',
   },

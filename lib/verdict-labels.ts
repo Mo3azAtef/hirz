@@ -9,6 +9,7 @@ export const VERDICT_LABELS: Record<string, string> = {
   unknown: 'غير معروف / لا توجد بيانات',
   error: 'تعذر إكمال الفحص',
   not_scanned: 'لم يكتمل الفحص الخارجي',
+  scan_in_progress: 'الفحص ما زال جاريًا لدى Kaspersky',
   no_data: 'لا توجد بصمة مطابقة',
   suspicious_structure: 'بنية ملف غير متوقعة',
   // URL / domain / IP

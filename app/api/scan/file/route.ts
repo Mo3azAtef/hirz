@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto'
 import { NextResponse, type NextRequest } from 'next/server'
-import { kasperskyLookup } from '@/lib/services/kaspersky'
+import { kasperskyScanFile } from '@/lib/services/kaspersky'
 import { extensionOf, sniffFileType } from '@/lib/services/file-type'
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
 import type { ScanReport, Severity, SourceResult } from '@/lib/types'
 
 export const runtime = 'nodejs'
-export const maxDuration = 30
+export const maxDuration = 60
 
 const MAX_BYTES = 20 * 1024 * 1024 // 20 MB
 
@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
   }
 
   const buffer = Buffer.from(await file.arrayBuffer())
-  // Only a 64KB sample is used for magic-byte detection; the file itself is never stored.
+  // The first 64KB is used for magic-byte detection; the full buffer is uploaded to Kaspersky for scanning and never stored.
   const sniffed = sniffFileType(buffer.subarray(0, 65536))
   const sha256 = createHash('sha256').update(buffer).digest('hex')
   const sha1 = createHash('sha1').update(buffer).digest('hex')
@@ -59,26 +59,31 @@ export async function POST(request: NextRequest) {
     reasons.push('نوع الملف الحقيقي غير معروف من توقيعه الثنائي.')
   }
 
-  const kaspersky = await kasperskyLookup('hash', sha256)
+  const { result: kaspersky, scanState } = await kasperskyScanFile(buffer, safeName, sha256)
   const sources: SourceResult[] = [kaspersky]
+  const detectionsInfo = Array.isArray(kaspersky.raw?.detectionsInfo) ? kaspersky.raw.detectionsInfo : []
 
   let verdict = 'unknown'
   let severity: Severity = 'unknown'
 
   if (kaspersky.status === 'ok') {
     const zone = String(kaspersky.raw?.zone || '')
-    if (zone === 'Red') {
+    const fileStatus = String(kaspersky.raw?.fileStatus || '')
+    if (zone === 'Red' || fileStatus === 'Malware') {
       verdict = 'malware'
       severity = 'critical'
-    } else if (zone === 'Orange') {
+    } else if (zone === 'Orange' || fileStatus === 'Adware and other') {
       verdict = 'adware_or_suspicious'
       severity = 'high'
     } else if (zone === 'Yellow') {
       verdict = 'possibly_suspicious'
       severity = 'medium'
-    } else if (zone === 'Green') {
+    } else if (zone === 'Green' || fileStatus === 'Clean' || fileStatus === 'No threats detected') {
       verdict = 'clean'
       severity = 'none'
+    } else if (scanState === 'in_progress') {
+      verdict = 'scan_in_progress'
+      severity = 'unknown'
     } else {
       verdict = 'unknown'
       severity = 'unknown'
@@ -100,25 +105,38 @@ export async function POST(request: NextRequest) {
   }
 
   if (kaspersky.status === 'ok') reasons.unshift(kaspersky.detail || '')
-  if (kaspersky.status === 'not_found') reasons.push('لا توجد بصمة مطابقة في Kaspersky OpenTIP؛ هذا لا يعني أن الملف آمن.')
-  if (kaspersky.status === 'not_configured') reasons.push('Kaspersky OpenTIP: لم يتم إعداد المفتاح على الخادم بعد، لذلك اقتصر الفحص على البصمة والتحليل البنيوي.')
+  if (kaspersky.status === 'not_found') reasons.push('لم تُرجع Kaspersky نتيجة لهذا الملف؛ هذا لا يعني أنه آمن.')
+  if (kaspersky.status === 'not_configured') reasons.push('Kaspersky OpenTIP: لم يتم إعداد المفتاح على الخادم بعد، لذلك اقتصر الفحص على التحليل البنيوي المحلي.')
   if (kaspersky.status === 'error') reasons.push(`Kaspersky OpenTIP: ${kaspersky.detail}`)
-  if (verdict === 'unknown') reasons.push('البصمة ضمن المنطقة الرمادية أو غير مصنّفة؛ النتيجة غير حاسمة.')
+  if (scanState === 'in_progress' && kaspersky.status === 'ok' && verdict === 'scan_in_progress') {
+    reasons.push('Kaspersky ما زالت تعالج الملف؛ أعد رفع الملف نفسه بعد دقيقة أو دقيقتين لرؤية التصنيف النهائي إن لم يظهر الآن.')
+  }
+  if (detectionsInfo.length > 0) {
+    const names = detectionsInfo
+      .map((item) => (item && typeof item === 'object' ? (item as Record<string, unknown>).DetectionName : null))
+      .filter((name): name is string => typeof name === 'string' && name.length > 0)
+      .slice(0, 5)
+    if (names.length > 0) reasons.push(`أسماء الكشف لدى Kaspersky: ${names.join('، ')}.`)
+  }
+  if (verdict === 'unknown') reasons.push('لم تصنّف Kaspersky الملف ضمن منطقة معروفة؛ النتيجة غير حاسمة.')
 
   const recommendations: string[] = []
   if (verdict === 'malware' || severity === 'critical') {
     recommendations.push('لا تفتح الملف ولا تشغّله. احذفه من جهازك وأفرغ سلة المحذوفات.')
     recommendations.push('إن سبق أن فتحته، افصل الجهاز عن الشبكة وافحصه ببرنامج حماية محدّث.')
     recommendations.push('بلّغ الجهة التي وصل منها الملف وفريق الأمن في مؤسستك إن كان جهاز عمل.')
+  } else if (verdict === 'scan_in_progress') {
+    recommendations.push('رُفع الملف كاملًا إلى Kaspersky وبدأ فحصه، لكن النتيجة النهائية لم تصدر بعد. أعد رفع الملف نفسه بعد قليل.')
+    recommendations.push('لا تشغّل الملف قبل صدور نتيجة نهائية، خصوصًا إذا وصل من مصدر مجهول.')
   } else if (['adware_or_suspicious', 'possibly_suspicious', 'suspicious_structure'].includes(verdict) || ['high', 'medium'].includes(severity)) {
     recommendations.push('تعامل مع الملف بحذر ولا تشغّله. إن كان من مصدر غير موثوق فاحذفه.')
     recommendations.push('افحص الملف بمحرك حماية محدّث قبل فتحه إن كنت بحاجة إليه فعلًا.')
   } else if (verdict === 'clean') {
-    recommendations.push('لا توجد بصمة ضارة معروفة لهذا الملف، لكن ذلك لا يستبعد تهديدات جديدة أو ملفات مخصّصة.')
+    recommendations.push('فحصت Kaspersky الملف كاملًا ولم تجد تهديدات معروفة، لكن ذلك لا يستبعد تهديدات جديدة أو ملفات مخصّصة.')
     recommendations.push('لا تفتح مرفقات من مرسلين مجهولين حتى لو ظهرت النتيجة سليمة.')
   } else {
     recommendations.push('النتيجة غير حاسمة. لا تشغّل الملف إذا وصل من مرسل مجهول أو ضمن رسالة غير متوقعة.')
-    recommendations.push('إذا كنت بحاجة للملف فعلًا، ارفعه إلى خدمة فحص متقدمة أو افحصه بمحرك حماية محلي محدّث.')
+    recommendations.push('إذا كنت بحاجة للملف فعلًا، أعد رفعه لاحقًا لرؤية التصنيف النهائي أو افحصه بمحرك حماية محلي محدّث.')
   }
 
   const report: ScanReport = {
@@ -142,12 +160,17 @@ export async function POST(request: NextRequest) {
       sha256,
       sha1,
       kasperskyZone: kaspersky.raw?.zone ?? null,
-      kasperskyCategory: kaspersky.raw?.category ?? null,
+      kasperskyCategory: kaspersky.raw?.fileStatus ?? kaspersky.raw?.category ?? null,
+      kasperskyFileStatus: kaspersky.raw?.fileStatus ?? null,
+      kasperskyScanState: kaspersky.status === 'ok' ? scanState : null,
       detections: kaspersky.raw?.detections ?? [],
+      detectionsInfo,
       lastSeen: kaspersky.raw?.lastSeen ?? null,
       firstSeen: kaspersky.raw?.firstSeen ?? null,
+      signer: kaspersky.raw?.signer ?? null,
+      packer: kaspersky.raw?.packer ?? null,
       stored: false,
-      note: 'يعتمد الفحص على بصمة SHA-256 وسمعة الملف، وليس على تحليل سلوكي أو Sandbox.',
+      note: 'يُرفع الملف كاملًا إلى Kaspersky OpenTIP لفحصه، ولا يُخزَّن على خادم حِرْز. الفحص آلي وقد يتأخر ظهور التصنيف النهائي للملفات الجديدة.',
     },
     createdAt: new Date().toISOString(),
   }

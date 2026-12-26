@@ -11,9 +11,9 @@ export default function FileScanPage() {
         backHref="/scan"
         backLabel="مركز الفحص"
         icon={FileSearch}
-        eyebrow="فحص السمعة بالبصمة"
+        eyebrow="فحص كامل للملف"
         title="فحص الملفات"
-        description="تحقق من النوع الحقيقي للملف من توقيعه الثنائي، واحسب SHA-256، واستعلم عن سمعة البصمة في Kaspersky OpenTIP. لا نرفع الملف نفسه إلى Kaspersky ولا نخزّنه."
+        description="تحقق من النوع الحقيقي للملف من توقيعه الثنائي، واحسب بصمته، ثم ارفع الملف كاملًا إلى Kaspersky OpenTIP لفحصه وعرض النتيجة. لا نخزّن الملف على خادم حِرْز."
       />
       <FileScanner />
     </div>

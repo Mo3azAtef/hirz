@@ -158,6 +158,16 @@ export function ScanResult({ report, savedNote }: { report: ScanReport; savedNot
                   <span dir="ltr">{meta.hostname}</span>
                 </MetaRow>
               )}
+              {typeof meta.kasperskyScanState === 'string' && meta.kasperskyScanState && (
+                <MetaRow label="مرحلة الفحص">
+                  {{
+                    complete: 'مكتمل',
+                    in_progress: 'قيد الفحص في Kaspersky',
+                    not_started: 'لم يبدأ',
+                    unknown: 'غير معروف',
+                  }[meta.kasperskyScanState] ?? meta.kasperskyScanState}
+                </MetaRow>
+              )}
               {typeof meta.zone === 'string' && meta.zone && <MetaRow label="منطقة Kaspersky">{meta.zone}</MetaRow>}
               {typeof meta.kasperskyZone === 'string' && meta.kasperskyZone && (
                 <MetaRow label="منطقة Kaspersky">{meta.kasperskyZone}</MetaRow>

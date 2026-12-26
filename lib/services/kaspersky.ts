@@ -161,6 +161,254 @@ async function lookupWithKey(
   }
 }
 
+const SCAN_TIMEOUT_MS = 20000
+const RESULT_TIMEOUT_MS = 10000
+const POLL_INTERVAL_MS = 2500
+const POLL_BUDGET_MS = 12000
+
+export type KasperskyScanState = 'complete' | 'in_progress' | 'not_started' | 'unknown'
+
+export interface KasperskyFileScan {
+  result: SourceResult
+  scanState: KasperskyScanState
+}
+
+function scanStateFrom(value: unknown): KasperskyScanState {
+  const normalized = typeof value === 'string' ? value.trim().toLowerCase().replace(/[_-]+/g, ' ') : ''
+  if (normalized === 'complete') return 'complete'
+  if (normalized === 'in progress') return 'in_progress'
+  if (normalized === 'not started') return 'not_started'
+  return 'unknown'
+}
+
+function interpretFileReport(data: Record<string, unknown>, scanState: KasperskyScanState): SourceResult {
+  const base = { source: 'kaspersky', label: 'Kaspersky OpenTIP' } as const
+  const info = pickObject(data.FileGeneralInfo)
+  const zone = interpretZone(data.Zone)
+  const fileStatus = typeof info?.FileStatus === 'string' ? info.FileStatus : null
+  const detectionsInfo = Array.isArray(data.DetectionsInfo) ? data.DetectionsInfo.slice(0, 15) : []
+  const detections = Array.isArray(data.Detections) ? data.Detections.slice(0, 25) : []
+  const dynamicDetections = Array.isArray(data.DynamicDetections) ? data.DynamicDetections.slice(0, 15) : []
+
+  let verdict = zone.verdict
+  let severity = zone.severity
+  const status = (fileStatus || '').trim().toLowerCase()
+  if (status === 'malware') {
+    verdict = 'malicious'
+    severity = 'critical'
+  } else if (status === 'adware and other') {
+    verdict = 'suspicious'
+    severity = 'high'
+  } else if (status === 'clean' || status === 'no threats detected') {
+    verdict = 'clean'
+    severity = 'none'
+  } else if (status === 'not categorized' && verdict !== 'malicious' && verdict !== 'suspicious') {
+    verdict = 'unknown'
+    severity = 'unknown'
+  }
+
+  let detail: string
+  if (scanState === 'in_progress' && verdict === 'unknown') {
+    detail = 'تم رفع الملف إلى Kaspersky وبدأ فحصه، لكن النتيجة النهائية لم تكتمل بعد.'
+  } else if (verdict === 'malicious') {
+    detail = `فحصت Kaspersky الملف وصنّفته كبرمجية خبيثة${fileStatus ? ` (${fileStatus})` : ''}.`
+  } else if (verdict === 'suspicious') {
+    detail = `فحصت Kaspersky الملف وصنّفته ضمن البرمجيات الإعلانية أو المشبوهة${fileStatus ? ` (${fileStatus})` : ''}.`
+  } else if (verdict === 'clean') {
+    detail = `فحصت Kaspersky الملف كاملًا ولم تجد تهديدات معروفة${fileStatus ? ` (${fileStatus})` : ''}.`
+  } else if (verdict === 'possibly_suspicious') {
+    detail = 'فحصت Kaspersky الملف وصنّفته ضمن منطقة تحذيرية؛ راجع التفاصيل قبل فتحه.'
+  } else {
+    detail = 'رفعت Kaspersky الملف وفحصته، لكن لا توجد بيانات كافية لتصنيفه؛ النتيجة غير حاسمة.'
+  }
+
+  const raw: Record<string, unknown> = {
+    zone: zone.zone,
+    fileStatus,
+    scanState,
+    detectionsInfo,
+    detections,
+    dynamicDetections,
+    info,
+    lastSeen: data.LastSeen ?? info?.LastSeen ?? null,
+    firstSeen: data.FirstSeen ?? info?.FirstSeen ?? null,
+    signer: info?.Signer ?? null,
+    packer: info?.Packer ?? null,
+    hitsCount: info?.HitsCount ?? null,
+  }
+
+  return { ...base, status: 'ok', verdict, detail, raw }
+}
+
+async function scanFileWithKey(
+  apiKey: string,
+  buffer: Buffer,
+  filename: string,
+  sha256: string,
+): Promise<{ result: SourceResult; scanState: KasperskyScanState; tryNextKey: boolean }> {
+  const base = { source: 'kaspersky', label: 'Kaspersky OpenTIP' } as const
+  const uploadUrl = `${BASE_URL}/scan/file?${new URLSearchParams({ filename }).toString()}`
+
+  try {
+    const uploadResponse = await fetch(uploadUrl, {
+      method: 'POST',
+      headers: {
+        'x-api-key': apiKey,
+        'Content-Type': 'application/octet-stream',
+        Accept: 'application/json',
+      },
+      body: new Uint8Array(buffer),
+      signal: AbortSignal.timeout(SCAN_TIMEOUT_MS),
+      cache: 'no-store',
+    })
+
+    if (uploadResponse.status === 401 || uploadResponse.status === 403) {
+      return {
+        result: { ...base, status: 'error', detail: 'تعذر التوثيق مع Kaspersky OpenTIP. تحقق من صلاحية المفتاح.' },
+        scanState: 'unknown',
+        tryNextKey: true,
+      }
+    }
+    if (uploadResponse.status === 429) {
+      return {
+        result: { ...base, status: 'error', detail: 'تجاوزت خدمة Kaspersky الحد المسموح من الطلبات. حاول لاحقًا.' },
+        scanState: 'unknown',
+        tryNextKey: true,
+      }
+    }
+    if (uploadResponse.status === 413) {
+      return {
+        result: { ...base, status: 'error', detail: 'حجم الملف يتجاوز الحد الذي تقبله Kaspersky لرفع الملفات.' },
+        scanState: 'unknown',
+        tryNextKey: false,
+      }
+    }
+    if (uploadResponse.status === 400) {
+      return {
+        result: { ...base, status: 'error', detail: 'رفضت Kaspersky الملف؛ قد يكون نوعه أو صيغته غير مدعومة للفحص.' },
+        scanState: 'unknown',
+        tryNextKey: false,
+      }
+    }
+    if (!uploadResponse.ok) {
+      return {
+        result: { ...base, status: 'error', detail: `استجابة غير متوقعة من Kaspersky (${uploadResponse.status}).` },
+        scanState: 'unknown',
+        tryNextKey: uploadResponse.status >= 500,
+      }
+    }
+
+    const uploaded = pickObject(await uploadResponse.json().catch(() => null))
+    if (!uploaded) {
+      return {
+        result: { ...base, status: 'error', detail: 'تعذر قراءة استجابة Kaspersky.' },
+        scanState: 'unknown',
+        tryNextKey: false,
+      }
+    }
+
+    const uploadInfo = pickObject(uploaded.FileGeneralInfo)
+    const uploadedState = scanStateFrom(uploaded.Status)
+    const hash = typeof uploadInfo?.Sha256 === 'string' && uploadInfo.Sha256 ? uploadInfo.Sha256 : sha256
+    let scanState = uploadedState
+
+    const uploadZone = typeof uploaded.Zone === 'string' ? uploaded.Zone.trim().toLowerCase() : ''
+    const uploadFileStatus = typeof uploadInfo?.FileStatus === 'string' ? uploadInfo.FileStatus.trim().toLowerCase() : ''
+    const uploadIsDecisive =
+      ['red', 'yellow', 'green'].includes(uploadZone) ||
+      ['malware', 'adware and other', 'clean', 'no threats detected'].includes(uploadFileStatus)
+
+    // The upload response can be preliminary; ask getresult/file for the full report and poll briefly while it runs.
+    let report: Record<string, unknown> | null = null
+    if (scanState !== 'complete') {
+      const deadline = Date.now() + POLL_BUDGET_MS
+      for (;;) {
+        const resultResponse = await fetch(
+          `${BASE_URL}/getresult/file?${new URLSearchParams({ request: hash }).toString()}`,
+          {
+            method: 'POST',
+            headers: { 'x-api-key': apiKey, Accept: 'application/json' },
+            signal: AbortSignal.timeout(RESULT_TIMEOUT_MS),
+            cache: 'no-store',
+          },
+        )
+        if (!resultResponse.ok) break
+        const candidate = pickObject(await resultResponse.json().catch(() => null))
+        if (!candidate) break
+        report = candidate
+        scanState = scanStateFrom(candidate.Status)
+        // If Kaspersky already classified the file, one report call is enough; further polling only adds analysis details.
+        if (uploadIsDecisive || scanState !== 'in_progress') break
+        if (Date.now() + POLL_INTERVAL_MS > deadline) break
+        await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS))
+      }
+    }
+
+    const reportInfo = report ? pickObject(report.FileGeneralInfo) : null
+    let finalData: Record<string, unknown>
+    if (uploadIsDecisive) {
+      // The upload already carries a final classification; keep it and only borrow detection details from the report.
+      scanState = 'complete'
+      finalData = {
+        ...(report || {}),
+        ...uploaded,
+        DetectionsInfo: uploaded.DetectionsInfo ?? report?.DetectionsInfo,
+        Detections: uploaded.Detections ?? report?.Detections,
+        DynamicDetections: uploaded.DynamicDetections ?? report?.DynamicDetections,
+        FileGeneralInfo: { ...(reportInfo || {}), ...(uploadInfo || {}) },
+      }
+    } else {
+      const reportIsUseful = Boolean(
+        report && (scanState === 'complete' || scanState === 'in_progress' || report.FileGeneralInfo || report.Zone),
+      )
+      const merged: Record<string, unknown> = {
+        ...uploaded,
+        ...(reportIsUseful ? report : {}),
+        FileGeneralInfo: { ...(uploadInfo || {}), ...(reportInfo || {}) },
+      }
+      finalData = uploadedState === 'complete' ? uploaded : merged
+    }
+
+    return { result: interpretFileReport(finalData, scanState), scanState, tryNextKey: false }
+  } catch (error) {
+    const timedOut = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')
+    return {
+      result: {
+        ...base,
+        status: 'error',
+        detail: timedOut
+          ? 'انتهت مهلة رفع الملف أو قراءة نتيجته من Kaspersky. قد يكون الملف كبيرًا أو الخدمة بطيئة.'
+          : 'تعذر الاتصال بخدمة Kaspersky OpenTIP.',
+      },
+      scanState: 'unknown',
+      tryNextKey: false,
+    }
+  }
+}
+
+export async function kasperskyScanFile(buffer: Buffer, filename: string, sha256: string): Promise<KasperskyFileScan> {
+  const keys = kasperskyKeys()
+  if (keys.length === 0) {
+    return {
+      result: {
+        source: 'kaspersky',
+        label: 'Kaspersky OpenTIP',
+        status: 'not_configured',
+        detail: 'لم يتم إعداد مفتاح Kaspersky OpenTIP على الخادم بعد، لذلك لم يُرفع الملف للفحص.',
+      },
+      scanState: 'unknown',
+    }
+  }
+
+  let last: KasperskyFileScan | null = null
+  for (const key of keys) {
+    const attempt = await scanFileWithKey(key, buffer, filename, sha256)
+    last = { result: attempt.result, scanState: attempt.scanState }
+    if (!attempt.tryNextKey) return last
+  }
+  return last!
+}
+
 export async function kasperskyLookup(kind: KasperskyKind, request: string): Promise<SourceResult> {
   const keys = kasperskyKeys()
   if (keys.length === 0) {
