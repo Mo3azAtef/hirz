@@ -6,6 +6,14 @@ export interface UrlSignal {
   message: string
 }
 
+// Length and label-count quirks that legitimate sites (CDNs, portals, tracking links) also have.
+// They stay out of the verdict and reasons once a reputation source has verified the target as clean.
+const SOFT_SIGNAL_CODES = new Set(['many_subdomains', 'long_url', 'long_domain'])
+
+export function isSoftSignal(code: string) {
+  return SOFT_SIGNAL_CODES.has(code)
+}
+
 const SHORTENERS = new Set([
   'bit.ly',
   'tinyurl.com',

@@ -1,5 +1,5 @@
 import { kasperskyLookup } from '@/lib/services/kaspersky'
-import { aggregateSeverity, analyzeDomainHeuristics } from '@/lib/services/url-heuristics'
+import { aggregateSeverity, analyzeDomainHeuristics, isSoftSignal } from '@/lib/services/url-heuristics'
 import { buildUrlRecommendations } from '@/lib/services/scan-url'
 import type { ScanReport, Severity, SourceResult } from '@/lib/types'
 
@@ -36,7 +36,9 @@ export async function runDomainScan(
   const kaspersky = await kasperskyLookup(kind, value)
   const sources: SourceResult[] = [kaspersky]
 
-  const heuristicSeverity: Severity | null = signals.length ? aggregateSeverity(signals) : null
+  const kasperskyClean = kaspersky.status === 'ok' && String(kaspersky.verdict || '').toLowerCase() === 'clean'
+  const relevantSignals = kasperskyClean ? signals.filter((signal) => !isSoftSignal(signal.code)) : signals
+  const heuristicSeverity: Severity | null = relevantSignals.length ? aggregateSeverity(relevantSignals) : null
   let verdict = 'unknown'
   let severity: Severity = 'unknown'
 
@@ -67,7 +69,7 @@ export async function runDomainScan(
   if (kaspersky.status === 'not_configured') reasons.push('Kaspersky OpenTIP: لم يتم إعداد المفتاح على الخادم بعد.')
   if (kaspersky.status === 'error') reasons.push(`Kaspersky OpenTIP: ${kaspersky.detail}`)
   if (kaspersky.status === 'not_found') reasons.push('Kaspersky OpenTIP: لا توجد بيانات معروفة عن هذا العنصر.')
-  for (const signal of signals) reasons.push(signal.message)
+  for (const signal of relevantSignals) reasons.push(signal.message)
 
   const report: ScanReport = {
     type: kind,
@@ -81,7 +83,7 @@ export async function runDomainScan(
     recommendations: buildUrlRecommendations(verdict, sources),
     meta: {
       kind,
-      signals,
+      signals: relevantSignals,
       zone: kaspersky.raw?.zone ?? null,
       category: kaspersky.raw?.category ?? null,
       lastSeen: kaspersky.raw?.lastSeen ?? null,
