@@ -2,11 +2,17 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { ACCOUNT_SUBNAV, INCIDENT_SUBNAV } from '@/lib/nav'
+import { ACCOUNT_SUBNAV, INCIDENT_SUBNAV, PLAY_SUBNAV } from '@/lib/nav'
 
-export function SectionSubnav({ section }: { section: 'accounts' | 'incident' }) {
+const SECTION_ITEMS = {
+  accounts: ACCOUNT_SUBNAV,
+  incident: INCIDENT_SUBNAV,
+  play: PLAY_SUBNAV,
+} as const
+
+export function SectionSubnav({ section }: { section: keyof typeof SECTION_ITEMS }) {
   const pathname = usePathname()
-  const items = section === 'accounts' ? ACCOUNT_SUBNAV : INCIDENT_SUBNAV
+  const items = SECTION_ITEMS[section]
 
   return (
     <nav aria-label="أقسام فرعية" className="mb-6 flex flex-wrap gap-2">

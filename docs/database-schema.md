@@ -1,6 +1,6 @@
 # مخطط قاعدة البيانات والصلاحيات
 
-المصدر: `supabase/migrations/0001_hirz_core.sql` ثم `0002_harden_profile_privileges.sql` (طُبّقا على مشروع Supabase المتصل). جميع الجداول تحتوي `enable row level security`.
+المصدر: `supabase/migrations/0001_hirz_core.sql` ثم `0002_harden_profile_privileges.sql` ثم `0003_phishing_sim_and_game_scores.sql` (طُبّقت على مشروع Supabase المتصل). جميع الجداول تحتوي `enable row level security`، والمجموع 19 جدولًا.
 
 ## الجداول
 
@@ -18,6 +18,8 @@
 | `lesson_progress` | إكمال الدروس | `user_id`، `lesson_id`، `course_id`، فريد `(user_id, lesson_id)` | SELECT/INSERT/UPDATE: المالك. SELECT: المدير |
 | `security_assessments` | تقييمات الخصوصية والأمان | `kind` (privacy/security)، `score`، `max_score`، `band`، `answers`، `findings` | SELECT/INSERT/DELETE: المالك. SELECT: المدير |
 | `wellbeing_logs` | وقت الاستخدام والتركيز | `kind` (usage/focus)، `minutes` (1..1440)، `occurred_on`، `label` | SELECT/INSERT/DELETE: المالك |
+| `phishing_sim_runs` | جولات محاكي رسائل التصيد | `score` (0..`total`)، `total` (1..50)، `best_streak`، `answers` jsonb (معرّف الرسالة، القناة، التصنيف الصحيح، اختيار المستخدم، هل الإجابة صحيحة) | SELECT: المالك أو المدير. INSERT/DELETE: المالك. لا صلاحيات لـ`anon` |
+| `game_scores` | نتائج لعبة حارس البيانات | `game` (حاليًا `data-guardian` فقط)، `score` (0..100000)، `best_combo` (0..999)، `duration_seconds` (0..3600) | SELECT: المالك أو المدير. INSERT/DELETE: المالك. لا صلاحيات لـ`anon` |
 | `wellbeing_challenges` | التحديات اليومية | `slug`، `completed_on`، فريد `(user_id, slug, completed_on)` | SELECT/INSERT/DELETE: المالك |
 | `notifications` | تنبيهات المستخدم | `title`، `body`، `kind`، `href`، `read_at` | SELECT/UPDATE/DELETE: المالك. INSERT: المدير (وأيضًا داخل تريغر التسجيل) |
 | `admin_audit_logs` | تدقيق العمليات الإدارية | `actor_id`، `action`، `target_type`، `target_id`، `details` | SELECT/INSERT: المدير فقط |
@@ -42,6 +44,10 @@
 
 | السيناريو | النتيجة |
 |---|---|
+| زائر (`anon`) يحاول القراءة أو الإدراج في `phishing_sim_runs` أو `game_scores` | `401` / `42501 permission denied` (لا صلاحيات جداول لـ`anon`) |
+| مستخدم مسجّل يقرأ جولاته ونتائج لعبه | يرى صفوفه فقط |
+| مستخدم مسجّل يحاول إدراج جولة محاكي بـ`user_id` لمستخدم آخر | `403` (سياسة RLS `phishing_sim_runs_insert_own`) |
+| مستخدم مسجّل يحذف جولة أو نتيجة لعبة من `/reports` | نجاح، والعدّاد يتحدث فورًا |
 | مستخدم عادي يحاول قراءة فحوصات مستخدم آخر | لا يرى إلا فحوصاته (`[]` أو سجلاته فقط) |
 | مستخدم عادي يدرج `scan_history` باسم `user_id` لمستخدم آخر | رفض `403` (سياسة RLS) |
 | مستخدم عادي يستدعي `admin_update_user_role` | خطأ `42501 not_authorized` |

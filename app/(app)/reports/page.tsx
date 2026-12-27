@@ -5,7 +5,9 @@ import {
   type AttemptRow,
   type AssessmentRow,
   type FactCheckRow,
+  type GameScoreReportRow,
   type IncidentRow,
+  type PhishingRunRow,
   type ThreatReportRow,
   type WellbeingRow,
 } from '@/components/reports/reports-center'
@@ -20,8 +22,18 @@ export default async function ReportsPage() {
   const { user } = await requireUser('/reports')
   const supabase = await createClient()
 
-  const [scansResult, factResult, reportsResult, attemptsResult, progressResult, assessmentsResult, wellbeingResult, incidentsResult] =
-    await Promise.all([
+  const [
+    scansResult,
+    factResult,
+    reportsResult,
+    attemptsResult,
+    progressResult,
+    assessmentsResult,
+    wellbeingResult,
+    incidentsResult,
+    phishingResult,
+    gameScoresResult,
+  ] = await Promise.all([
       supabase
         .from('scan_history')
         .select('id, user_id, type, target, target_detail, verdict, severity, source, summary, created_at')
@@ -58,6 +70,16 @@ export default async function ReportsPage() {
         .select('id, incident_type, notes, steps_completed, created_at')
         .order('created_at', { ascending: false })
         .limit(30),
+      supabase
+        .from('phishing_sim_runs')
+        .select('id, score, total, best_streak, created_at')
+        .order('created_at', { ascending: false })
+        .limit(30),
+      supabase
+        .from('game_scores')
+        .select('id, score, best_combo, duration_seconds, created_at')
+        .order('created_at', { ascending: false })
+        .limit(30),
     ])
 
   const attemptRows = (attemptsResult.data as { id: string; lesson_id: string | null; score: number; total: number; created_at: string }[] | null) ?? []
@@ -85,7 +107,7 @@ export default async function ReportsPage() {
         icon={FileText}
         eyebrow="مركز التقارير وسجل النشاط"
         title="تقاريرك وسجل نشاطك"
-        description={`كل ما أجريته في حِرْز محفوظ هنا تحت حسابك (${user.email ?? ''}): الفحوصات، نتائج التحقق، البلاغات، تقدم الأكاديمية، الرفاه الرقمي، التقييمات، وحالات الحوادث. ابحث وفلتر واحذف ما تريد.`}
+        description={`كل ما أجريته في حِرْز محفوظ هنا تحت حسابك (${user.email ?? ''}): الفحوصات، نتائج التحقق، البلاغات، تقدم الأكاديمية، جولات محاكي التصيد، نتائج لعبة حارس البيانات، الرفاه الرقمي، التقييمات، وحالات الحوادث. ابحث وفلتر واحذف ما تريد.`}
       />
       <ReportsCenter
         scans={(scansResult.data as ScanRecord[] | null) ?? []}
@@ -97,6 +119,8 @@ export default async function ReportsPage() {
         wellbeing={(wellbeingResult.data as WellbeingRow[] | null) ?? []}
         incidents={(incidentsResult.data as unknown as IncidentRow[] | null) ?? []}
         incidentTitles={incidentTitles}
+        phishingRuns={(phishingResult.data as PhishingRunRow[] | null) ?? []}
+        gameScores={(gameScoresResult.data as GameScoreReportRow[] | null) ?? []}
       />
     </div>
   )
