@@ -4,6 +4,7 @@ import {
   aggregateSeverity,
   analyzeDomainHeuristics,
   analyzeUrlHeuristics,
+  isSoftSignal,
   parseHttpUrl,
 } from '@/lib/services/url-heuristics'
 import type { ScanReport, Severity, SourceResult } from '@/lib/types'
@@ -82,8 +83,10 @@ export async function runUrlScan(rawInput: string): Promise<{ ok: true; report: 
     urlhaus,
   ]
 
-  const heuristicSeverity = aggregateSeverity(signals, [])
-  const { verdict, severity } = verdictFromSources(sources, signals.length ? heuristicSeverity : null)
+  const verifiedClean = sources.some((source) => source.status === 'ok' && String(source.verdict || '').toLowerCase() === 'clean')
+  const relevantSignals = verifiedClean ? signals.filter((signal) => !isSoftSignal(signal.code)) : signals
+  const heuristicSeverity = aggregateSeverity(relevantSignals, [])
+  const { verdict, severity } = verdictFromSources(sources, relevantSignals.length ? heuristicSeverity : null)
 
   const reasons: string[] = []
   for (const source of sources) {
@@ -97,7 +100,7 @@ export async function runUrlScan(rawInput: string): Promise<{ ok: true; report: 
       reasons.push(`${source.label}: ${source.detail}`)
     }
   }
-  for (const signal of signals) reasons.push(signal.message)
+  for (const signal of relevantSignals) reasons.push(signal.message)
 
   const report: ScanReport = {
     type: 'url',
@@ -114,7 +117,7 @@ export async function runUrlScan(rawInput: string): Promise<{ ok: true; report: 
       hostname,
       domain,
       protocol: url.protocol,
-      signals,
+      signals: relevantSignals,
       port: url.port || null,
       kaspersky: {
         configured: kasperskyDomain.status !== 'not_configured',
