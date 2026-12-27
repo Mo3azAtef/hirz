@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import {
   ArrowLeft,
   ArrowRight,
@@ -125,6 +126,7 @@ function formatDate(value: string) {
 }
 
 export function DataGuardianGame({ signedIn, bestScore, bestCombo, hasBest, recentScores, totalPlays }: Props) {
+  const router = useRouter()
   const [phase, setPhase] = useState<Phase>('idle')
   const [score, setScore] = useState(0)
   const [hearts, setHearts] = useState(START_HEARTS)
@@ -411,6 +413,7 @@ export function DataGuardianGame({ signedIn, bestScore, bestCombo, hasBest, rece
         duration_seconds: clamp(Math.round(duration), 0, 3600),
       })
       setSavedNote(error ? 'تعذّر حفظ النتيجة، لكنها ظاهرة أمامك.' : 'تم حفظ النتيجة في سجلّك.')
+      if (!error) router.refresh()
     } catch {
       setSavedNote('تعذّر حفظ النتيجة، لكنها ظاهرة أمامك.')
     } finally {

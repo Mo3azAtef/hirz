@@ -37,9 +37,9 @@ Supabase: PostgreSQL + Auth + RLS + دوال security definer
 | `lib/services/*.ts` | تكاملات خارجية خالصة (Kaspersky، URLhaus، AI) ومنطق الفحص (heuristics، sniff) |
 | `lib/supabase/{client,server,admin,proxy}.ts` | عملاء Supabase (متصفح/خادم/خدمي/جلسة) |
 | `lib/assessments.ts`, `lib/incidents.ts`, `lib/nav.ts`, `lib/academy.ts`, `lib/phishing-sim.ts` | محتوى ومنطق مجالي (منه 18 رسالة تدريبية للتصيد: 9 تصيد و9 سليمة، وكل جولة تسحب 5+5 عشوائيًا وتقيّم الإجابات) |
-| `components/phishing/*`, `components/games/*` | محاكي التصيد (بطاقة الرسالة، التصحيح الفوري، مراجعة الرسائل) ولعبة حارس البيانات (حلقة `requestAnimationFrame` مع `refs` وتحويلات CSS، بلا مكتبة رسم خارجية) |
+| `components/phishing/*`, `components/games/*` | محاكي التصيد (بطاقة الرسالة، التصحيح الفوري، مراجعة الرسائل) ولعبة حارس البيانات (حلقة `requestAnimationFrame` مع `refs` وتحويلات CSS، بلا مكتبة رسم خارجية) ولوحة الصدارة العامة (`game-leaderboard.tsx`: منصة تتويج لأفضل ثلاثة + بقية الترتيب + تمييز صف اللاعب الحالي) |
 | `hooks/use-scan.ts` | إدارة حالة الفحص + الحفظ في `scan_history` |
-| `supabase/migrations/0001_hirz_core.sql` + `0002_harden_profile_privileges.sql` + `0003_phishing_sim_and_game_scores.sql` | المخطط + RLS + الدوال + الصلاحيات وتشديدها + جدولا المحاكي واللعبة |
+| `supabase/migrations/0001_hirz_core.sql` + `0002_harden_profile_privileges.sql` + `0003_phishing_sim_and_game_scores.sql` + `0004_game_leaderboard.sql` | المخطط + RLS + الدوال + الصلاحيات وتشديدها + جدولا المحاكي واللعبة + دالة لوحة الصدارة العامة |
 | `scripts/seed.mjs` | بذر الأكاديمية والنصائح والإعدادات عبر REST بمفتاح الخدمة |
 
 ## قرارات معمارية
