@@ -246,7 +246,7 @@ export function MessageAnalyzer() {
               {!consent && (
                 <p className="rounded-xl border border-border bg-surface-1/50 p-3 text-xs leading-relaxed text-muted-foreground">
                   لم توافق على المعالجة الخارجية، لذلك اقتصر التحليل على قواعد حِرْز المحلية. فعّل الخيار أعلاه للحصول على
-                  شرح إضافي من Qwen.
+                  شرح إضافي من INTELLECT-4.
                 </p>
               )}
               {consent && response.ai?.ok && response.ai.explanation && (
