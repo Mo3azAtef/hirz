@@ -23,9 +23,10 @@
 
 - Base: `https://opentip.kaspersky.com/api/v1`
 - Header: `x-api-key: $KASPERSKY_API_KEY` (وإن فشل 401/403/429 يُجرَّب `KASPERSKY_API_KEY_2` تلقائيًا)
-- فحص الملفات (`/api/scan/file`) — رفع الملف كاملًا وليس البحث بالبصمة:
+- فحص الملفات (`/api/scan/file`) — بحث بالبصمة أولًا ثم رفع الملف فقط عند الحاجة:
+  - `GET /search/hash?request={SHA256}` أولًا (≈1 ثانية): التصنيف الحاسم (Zone غير Grey أو FileStatus نهائي) يُعاد فورًا دون رفع، والمعروف غير المصنّف (Grey) تُقرأ حالته من `getresult/file` دون إعادة رفع، و404 يعني بصمة غير معروفة فيُرفع الملف.
   - `POST /scan/file?filename={NAME}` بجسم ثنائي `application/octet-stream` للملف كاملًا؛ حد التطبيق 4MB ليبقى ضمن حد جسم الطلب في Vercel.
-  - `POST /getresult/file?request={SHA256}` لقراءة التقرير الكامل عند عدم اكتمال الفحص في استجابة الرفع؛ انتظار قصير كل 2.5 ثانية حتى 12 ثانية كحد أقصى، ومهلة 20 ثانية للرفع و10 ثوانٍ لقراءة النتيجة.
+  - `POST /getresult/file?request={SHA256}` لقراءة التقرير الكامل عند عدم اكتمال الفحص في استجابة الرفع؛ انتظار قصير كل 2.5 ثانية حتى 6 ثوانٍ كحد أقصى، ومهلة 30 ثانية للرفع و8 ثوانٍ لقراءة النتيجة.
   - قراءة `Zone` و`FileGeneralInfo.FileStatus` (Malware / Adware and other / Clean / No threats detected) و`Status` (complete / in progress / not started) و`DetectionsInfo`/`Detections`/`DynamicDetections`.
   - التصنيف: Red/Malware → `malware`/`critical`، Orange/Adware and other → `adware_or_suspicious`/`high`، Yellow → `possibly_suspicious`/`medium`، Green/Clean/No threats detected → `clean`/`none`، ما زال قيد الفحص → `scan_in_progress`، غير ذلك → `unknown`.
   - 413 → رسالة تجاوز حد الحجم لدى Kaspersky، 400 → ملف مرفوض/غير مدعوم، 401/403/429 → تجربة المفتاح الاحتياطي ثم رسالة خطأ واضحة.
@@ -33,9 +34,9 @@
   - `GET /search/url?request={URL}` (الرابط مُرمّز عبر `URLSearchParams`) — تتطلب Kaspersky مسارًا في الرابط؛ الرابط الجذري مثل `example.com/` يُرفض بـ 400 لذلك لا يُستدعى فحص URL له ويُكتفى بفحص النطاق
   - `GET /search/domain?request={DOMAIN}`
   - `GET /search/ip?request={IP}`
-  - `GET /search/hash?request={SHA256}` متاح في الخدمة لكن فحص الملفات لم يعد يعتمد عليه (يرفع الملف كاملًا).
+  - `GET /search/hash?request={SHA256}` هو أول ما يُستدعى في فحص الملفات قبل الرفع.
 - قراءة دفاعية للاستجابة: `Zone` (Red/Orange/Yellow/Green/Grey) → `malicious/suspicious/possibly_suspicious/clean/unknown`، مع `Category` و`FileDetections` و`Statistics` عند وجودها.
-- الحالات: 404 → `not_found` («لا توجد بيانات» لا «سليم»)، 401/403 → خطأ توثيق، 429 → تجاوز الحد، مهلة 15 ثانية للاستعلامات و20/10 ثوانٍ لفحص الملفات → خطأ اتصال.
+- الحالات: 404 → `not_found` («لا توجد بيانات» لا «سليم»)، 401/403 → خطأ توثيق، 429 → تجاوز الحد، مهلة 15 ثانية للاستعلامات و8/30/8 ثوانٍ لفحص الملفات → خطأ اتصال.
 - إن لم يوجد المفتاح: `status=not_configured` وتظهر للمستخدم بوضوح.
 
 ## 3) URLhaus (abuse.ch)
@@ -86,4 +87,4 @@
 | المساعد الذكي وتفسير الرسائل | نفس مفاتيح OpenRouter أو رصيد Gateway | مضاف ويعمل عبر OpenRouter | المساعد يعرض رسالة غير مفعّل؛ تحليل الرسائل بالقواعد يعمل |
 | Vercel AI Gateway | `AI_GATEWAY_MODEL` (بديل) | متصل بلا رصيد (`customer_verification_required`) | يُستخدم فقط عند غياب كل مفاتيح OpenRouter |
 
-> حالة المفاتيح: `OPENROUTER_API_KEY_3` هو المفتاح الأساسي، ويأتي بعده `OPENROUTER_API_KEY_2` ثم `OPENROUTER_API_KEY` عند نفاد الحصة أو رفض المفتاح. النموذج المجاني `prime-intellect/intellect-4:free` (INTELLECT-4 من Prime Intellect) عبر OpenRouter مباشرة، دون أداة `openrouter:web_search` المدفوعة؛ البحث في التحقق من المعلومات مجاني وداخلي. فحص الملفات يرفع الملف كاملًا حتى 4MB إلى Kaspersky OpenTIP عبر `scan/file` ثم `getresult/file`.
+> حالة المفاتيح: `OPENROUTER_API_KEY_3` هو المفتاح الأساسي، ويأتي بعده `OPENROUTER_API_KEY_2` ثم `OPENROUTER_API_KEY` عند نفاد الحصة أو رفض المفتاح. النموذج المجاني `prime-intellect/intellect-4:free` (INTELLECT-4 من Prime Intellect) عبر OpenRouter مباشرة، دون أداة `openrouter:web_search` المدفوعة؛ البحث في التحقق من المعلومات مجاني وداخلي. فحص الملفات يبحث أولًا عن بصمة SHA-256 في Kaspersky OpenTIP عبر `search/hash`، وإن لم تكن معروفة يرفع الملف كاملًا حتى 4MB عبر `scan/file` ثم `getresult/file`.

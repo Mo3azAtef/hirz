@@ -161,10 +161,10 @@ async function lookupWithKey(
   }
 }
 
-const SCAN_TIMEOUT_MS = 20000
-const RESULT_TIMEOUT_MS = 10000
+const SCAN_TIMEOUT_MS = 30000
+const RESULT_TIMEOUT_MS = 8000
 const POLL_INTERVAL_MS = 2500
-const POLL_BUDGET_MS = 12000
+const POLL_BUDGET_MS = 6000
 
 export type KasperskyScanState = 'complete' | 'in_progress' | 'not_started' | 'unknown'
 
@@ -179,6 +179,94 @@ function scanStateFrom(value: unknown): KasperskyScanState {
   if (normalized === 'in progress') return 'in_progress'
   if (normalized === 'not started') return 'not_started'
   return 'unknown'
+}
+
+type HashReport =
+  | { state: 'found'; data: Record<string, unknown> }
+  | { state: 'not_found' }
+  | { state: 'error'; result: SourceResult; tryNextKey: boolean }
+
+async function fetchHashReport(apiKey: string, sha256: string): Promise<HashReport> {
+  const base = { source: 'kaspersky', label: 'Kaspersky OpenTIP' } as const
+  try {
+    const response = await fetch(`${BASE_URL}/search/hash?${new URLSearchParams({ request: sha256 }).toString()}`, {
+      headers: { 'x-api-key': apiKey, Accept: 'application/json' },
+      signal: AbortSignal.timeout(RESULT_TIMEOUT_MS),
+      cache: 'no-store',
+    })
+
+    if (response.status === 404) return { state: 'not_found' }
+    if (response.status === 401 || response.status === 403) {
+      return {
+        state: 'error',
+        result: { ...base, status: 'error', detail: 'تعذر التوثيق مع Kaspersky OpenTIP. تحقق من صلاحية المفتاح.' },
+        tryNextKey: true,
+      }
+    }
+    if (response.status === 429) {
+      return {
+        state: 'error',
+        result: { ...base, status: 'error', detail: 'تجاوزت خدمة Kaspersky الحد المسموح من الطلبات. حاول لاحقًا.' },
+        tryNextKey: true,
+      }
+    }
+    if (!response.ok) {
+      return {
+        state: 'error',
+        result: { ...base, status: 'error', detail: `استجابة غير متوقعة من Kaspersky (${response.status}).` },
+        tryNextKey: response.status >= 500,
+      }
+    }
+
+    const data = pickObject(await response.json().catch(() => null))
+    if (!data) {
+      return {
+        state: 'error',
+        result: { ...base, status: 'error', detail: 'تعذر قراءة استجابة Kaspersky.' },
+        tryNextKey: false,
+      }
+    }
+    return { state: 'found', data }
+  } catch (error) {
+    const timedOut = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')
+    return {
+      state: 'error',
+      result: {
+        ...base,
+        status: 'error',
+        detail: timedOut
+          ? 'انتهت مهلة الاتصال بـ Kaspersky. قد تكون الخدمة بطيئة أو غير متاحة.'
+          : 'تعذر الاتصال بخدمة Kaspersky OpenTIP.',
+      },
+      tryNextKey: false,
+    }
+  }
+}
+
+async function requestFileResult(apiKey: string, sha256: string): Promise<Record<string, unknown> | null> {
+  try {
+    const response = await fetch(`${BASE_URL}/getresult/file?${new URLSearchParams({ request: sha256 }).toString()}`, {
+      method: 'POST',
+      headers: { 'x-api-key': apiKey, Accept: 'application/json' },
+      signal: AbortSignal.timeout(RESULT_TIMEOUT_MS),
+      cache: 'no-store',
+    })
+    if (!response.ok) return null
+    return pickObject(await response.json().catch(() => null))
+  } catch {
+    return null
+  }
+}
+
+const DECISIVE_ZONES = new Set(['red', 'orange', 'yellow', 'green'])
+const DECISIVE_FILE_STATUSES = new Set(['malware', 'adware and other', 'clean', 'no threats detected'])
+
+/** True when OpenTIP returned a final classification instead of a pending grey result. */
+function isDecisiveClassification(data: Record<string, unknown>) {
+  const zone = typeof data.Zone === 'string' ? data.Zone.trim().toLowerCase() : ''
+  const info = pickObject(data.FileGeneralInfo)
+  const fileStatus = typeof info?.FileStatus === 'string' ? info.FileStatus.trim().toLowerCase() : ''
+  return DECISIVE_ZONES.has(zone) || DECISIVE_FILE_STATUSES.has(fileStatus)
 }
 
 function interpretFileReport(data: Record<string, unknown>, scanState: KasperskyScanState): SourceResult {
@@ -247,6 +335,28 @@ async function scanFileWithKey(
   sha256: string,
 ): Promise<{ result: SourceResult; scanState: KasperskyScanState; tryNextKey: boolean }> {
   const base = { source: 'kaspersky', label: 'Kaspersky OpenTIP' } as const
+
+  // OpenTIP already knows most hashes it has seen. The lookup takes ~1s while an upload takes ~16s.
+  const known = await fetchHashReport(apiKey, sha256)
+  if (known.state === 'error') {
+    return { result: known.result, scanState: 'unknown', tryNextKey: known.tryNextKey }
+  }
+  if (known.state === 'found') {
+    if (isDecisiveClassification(known.data)) {
+      return { result: interpretFileReport(known.data, 'complete'), scanState: 'complete', tryNextKey: false }
+    }
+    // Already submitted earlier and still grey: report its status instead of re-uploading the same bytes.
+    const existing = await requestFileResult(apiKey, sha256)
+    const existingState = existing ? scanStateFrom(existing.Status) : 'unknown'
+    if (existing && (existingState === 'complete' || existingState === 'in_progress')) {
+      return {
+        result: interpretFileReport({ ...known.data, ...existing }, existingState),
+        scanState: existingState,
+        tryNextKey: false,
+      }
+    }
+  }
+
   const uploadUrl = `${BASE_URL}/scan/file?${new URLSearchParams({ filename }).toString()}`
 
   try {
@@ -312,28 +422,14 @@ async function scanFileWithKey(
     const hash = typeof uploadInfo?.Sha256 === 'string' && uploadInfo.Sha256 ? uploadInfo.Sha256 : sha256
     let scanState = uploadedState
 
-    const uploadZone = typeof uploaded.Zone === 'string' ? uploaded.Zone.trim().toLowerCase() : ''
-    const uploadFileStatus = typeof uploadInfo?.FileStatus === 'string' ? uploadInfo.FileStatus.trim().toLowerCase() : ''
-    const uploadIsDecisive =
-      ['red', 'yellow', 'green'].includes(uploadZone) ||
-      ['malware', 'adware and other', 'clean', 'no threats detected'].includes(uploadFileStatus)
+    const uploadIsDecisive = isDecisiveClassification(uploaded)
 
     // The upload response can be preliminary; ask getresult/file for the full report and poll briefly while it runs.
     let report: Record<string, unknown> | null = null
     if (scanState !== 'complete') {
       const deadline = Date.now() + POLL_BUDGET_MS
       for (;;) {
-        const resultResponse = await fetch(
-          `${BASE_URL}/getresult/file?${new URLSearchParams({ request: hash }).toString()}`,
-          {
-            method: 'POST',
-            headers: { 'x-api-key': apiKey, Accept: 'application/json' },
-            signal: AbortSignal.timeout(RESULT_TIMEOUT_MS),
-            cache: 'no-store',
-          },
-        )
-        if (!resultResponse.ok) break
-        const candidate = pickObject(await resultResponse.json().catch(() => null))
+        const candidate = await requestFileResult(apiKey, hash)
         if (!candidate) break
         report = candidate
         scanState = scanStateFrom(candidate.Status)
