@@ -49,7 +49,7 @@ export function DataAssistant() {
         <Bot className="size-5 text-primary" aria-hidden="true" /> مساعد حماية البيانات الشخصية
       </h2>
       <p className="mt-1 mb-4 text-sm leading-relaxed text-muted-foreground">
-        اطرح سؤالًا عن مشاركة معلومات معينة أو مخاطر أذونات التطبيقات. يُرسل سؤالك فقط إلى مزوّد الذكاء الاصطناعي (INTELLECT-4 عبر OpenRouter) دون أي
+        اطرح سؤالًا عن مشاركة معلومات معينة أو مخاطر أذونات التطبيقات. يُرسل سؤالك فقط إلى مزوّد الذكاء الاصطناعي (INTELLECT-4 أو بديل مجاني عبر OpenRouter) دون أي
         بيانات حسابك، فلا تكتب فيه معلومات سرية أو أرقامًا حقيقية.
       </p>
 

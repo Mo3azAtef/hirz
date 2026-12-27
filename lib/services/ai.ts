@@ -32,6 +32,15 @@ interface ChatOptions {
 
 const OPENROUTER_ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions'
 const DEFAULT_FREE_MODEL = 'prime-intellect/intellect-4:free'
+// Free fallbacks tried in order when the primary model is overloaded, rate-limited, or returns nothing. All are free-tier slugs.
+const DEFAULT_FALLBACK_FREE_MODELS = [
+  'z-ai/glm-5.3:free',
+  'nvidia/nemotron-3.5-super-vl:free',
+  'recursive/flint-v1.1:free',
+]
+// Time held back for each remaining model in the chain, and the smallest slice worth sending.
+const FALLBACK_RESERVE_MS = 7000
+const MIN_ATTEMPT_MS = 2500
 
 // Newest key first so the fresh key serves requests; older keys are only tried after it fails.
 function openRouterKeys() {
@@ -40,8 +49,18 @@ function openRouterKeys() {
   )
 }
 
-function openRouterModel() {
-  return process.env.OPENROUTER_MODEL || process.env.OPENROUTER_MODEL_2 || DEFAULT_FREE_MODEL
+/** Primary model first, then configured/fallback models, then the built-in free chain; duplicates removed. */
+function openRouterModels(): string[] {
+  const primary = process.env.OPENROUTER_MODEL || process.env.OPENROUTER_MODEL_2 || DEFAULT_FREE_MODEL
+  const candidates = [
+    primary,
+    process.env.OPENROUTER_MODEL,
+    process.env.OPENROUTER_MODEL_2,
+    process.env.OPENROUTER_FALLBACK_MODEL,
+    process.env.OPENROUTER_FALLBACK_MODEL_2,
+    ...DEFAULT_FALLBACK_FREE_MODELS,
+  ]
+  return Array.from(new Set(candidates.filter((model): model is string => Boolean(model))))
 }
 
 function configuredOpenRouter() {
@@ -50,10 +69,12 @@ function configuredOpenRouter() {
 
 export function aiStatus() {
   if (configuredOpenRouter()) {
+    const models = openRouterModels()
     return {
       configured: true as const,
       provider: 'openrouter' as const,
-      model: openRouterModel(),
+      model: models[0],
+      fallbackModels: models.slice(1),
     }
   }
   return {
@@ -118,11 +139,13 @@ async function requestOpenRouter(
     if (response.status === 402 || response.status === 403) {
       return { ok: false, code: 'quota', message: 'انتهى رصيد OpenRouter المتاح للمنصة.', provider: 'openrouter' }
     }
-    if (response.status === 429) {
+    if (response.status === 429 || response.status === 503 || response.status === 529) {
       const errorBody = (await response.json().catch(() => null)) as {
-        error?: { message?: string; metadata?: { limit_source?: string } }
+        error?: { message?: string; metadata?: { limit_source?: string; raw?: string } }
       } | null
-      const detail = `${errorBody?.error?.message || ''} ${errorBody?.error?.metadata?.limit_source || ''}`
+      const detail = `${errorBody?.error?.message || ''} ${errorBody?.error?.metadata?.limit_source || ''} ${
+        errorBody?.error?.metadata?.raw || ''
+      }`
       if (/per-day|daily/i.test(detail)) {
         return {
           ok: false,
@@ -131,7 +154,12 @@ async function requestOpenRouter(
           provider: 'openrouter',
         }
       }
-      return { ok: false, code: 'rate_limit', message: 'مزوّد الذكاء الاصطناعي مشغول حاليًا. حاول بعد قليل.', provider: 'openrouter' }
+      return {
+        ok: false,
+        code: 'rate_limit',
+        message: 'جميع النماذج المجانية مشغولة حاليًا. حاول بعد قليل.',
+        provider: 'openrouter',
+      }
     }
     if (!response.ok) {
       return { ok: false, code: 'error', message: 'تعذر الحصول على إجابة من مزوّد الذكاء الاصطناعي.', provider: 'openrouter' }
@@ -172,7 +200,7 @@ async function requestOpenRouter(
 
 async function callOpenRouter(options: ChatOptions): Promise<AiResult> {
   const keys = openRouterKeys()
-  const model = openRouterModel()
+  const models = openRouterModels()
   const deadline = Date.now() + (options.timeoutMs ?? 60000)
   let lastFailure: AiFailure = {
     ok: false,
@@ -181,15 +209,22 @@ async function callOpenRouter(options: ChatOptions): Promise<AiResult> {
     provider: 'openrouter',
   }
 
-  for (const apiKey of keys) {
-    const remaining = deadline - Date.now()
-    if (remaining < 6000) break
-    const attemptTimeoutMs = Math.max(8000, remaining - 1500)
-    const result = await requestOpenRouter(apiKey, model, options, attemptTimeoutMs)
-    if (result.ok) return result
-    lastFailure = result
-    // Network errors and timeouts will repeat on every key, so only bad keys and exhausted quotas move on.
-    if (result.code === 'error' || result.code === 'timeout') break
+  for (let index = 0; index < models.length; index++) {
+    const model = models[index]
+    const modelsLeft = models.length - index
+
+    for (const apiKey of keys) {
+      const remaining = deadline - Date.now()
+      if (remaining < MIN_ATTEMPT_MS) return lastFailure
+      // Reserve time for each remaining model so one slow or overloaded model cannot starve the chain.
+      const leaveForLater = modelsLeft > 1 ? (modelsLeft - 1) * FALLBACK_RESERVE_MS : 500
+      const attemptTimeoutMs = Math.min(remaining - 500, Math.max(FALLBACK_RESERVE_MS, remaining - leaveForLater))
+      const result = await requestOpenRouter(apiKey, model, options, attemptTimeoutMs)
+      if (result.ok) return result
+      lastFailure = result
+      // Network errors and timeouts will repeat on every key, so only bad keys and exhausted quotas move on.
+      if (result.code === 'error' || result.code === 'timeout') break
+    }
   }
   return lastFailure
 }
@@ -248,8 +283,9 @@ async function callGateway(options: ChatOptions): Promise<AiResult> {
 }
 
 /**
- * Calls the configured OpenRouter model (a free INTELLECT-4 slug by default), otherwise Vercel AI Gateway.
- * No paid web-search tool is attached; never fabricates an answer when no provider is reachable.
+ * Calls the configured OpenRouter model (a free INTELLECT-4 slug by default) and falls back through the
+ * other free models when a provider is overloaded, rate-limited, or returns nothing. Uses Vercel AI Gateway
+ * only when no OpenRouter key exists. No paid web-search tool is attached; never fabricates an answer.
  */
 export async function aiChat(options: ChatOptions): Promise<AiResult> {
   if (configuredOpenRouter()) return callOpenRouter(options)

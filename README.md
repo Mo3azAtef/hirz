@@ -44,9 +44,10 @@ pnpm build  # بناء الإنتاج
 | `KASPERSKY_API_KEY_2` | مفتاح احتياطي لـOpenTIP عند رفض المفتاح أو تجاوز الحصة | اختياري |
 | `URLHAUS_AUTH_KEY` | URLhaus API | اختياري |
 | `URLHAUS_AUTH_KEY_2` | مفتاح URLhaus احتياطي | اختياري |
-| `OPENROUTER_API_KEY_3` | INTELLECT-4 عبر OpenRouter (نموذج مجاني، بدون بحث مدفوع) | اختياري — بدونه تُجرَّب المفاتيح الأقدم ثم AI Gateway ثم رسالة واضحة |
+| `OPENROUTER_API_KEY_3` | INTELLECT-4 عبر OpenRouter (نموذج مجاني، بدون بحث مدفوع) مع بدائل مجانية تلقائية عند الضغط | اختياري — بدونه تُجرَّب المفاتيح الأقدم ثم AI Gateway ثم رسالة واضحة |
 | `OPENROUTER_API_KEY_2` / `OPENROUTER_API_KEY` | مفاتيح OpenRouter احتياطية تُجرَّب بالترتيب عند نفاد الحصة | اختياري |
-| `OPENROUTER_MODEL` / `OPENROUTER_MODEL_2` | معرّف النموذج على OpenRouter (الافتراضي `prime-intellect/intellect-4:free`) | اختياري |
+| `OPENROUTER_MODEL` / `OPENROUTER_MODEL_2` | معرّف النموذج الأساسي على OpenRouter (الافتراضي `prime-intellect/intellect-4:free`) | اختياري |
+| `OPENROUTER_FALLBACK_MODEL` / `OPENROUTER_FALLBACK_MODEL_2` | تجاوز ترتيب البدائل المجانية عند ضغط النموذج الأساسي (الافتراضي: `z-ai/glm-5.3:free` ثم `nvidia/nemotron-3.5-super-vl:free` ثم `recursive/flint-v1.1:free`) | اختياري |
 | `AI_GATEWAY_MODEL` | نموذج Gateway البديل | اختياري |
 | `NEXT_PUBLIC_APP_URL` | عنوان التطبيق العام | اختياري |
 
