@@ -36,9 +36,10 @@ Supabase: PostgreSQL + Auth + RLS + دوال security definer
 | `components/<domain>/*.tsx` | مكوّنات عميل لكل خدمة (Scanner، Analyzer، Quiz، Dashboard…) |
 | `lib/services/*.ts` | تكاملات خارجية خالصة (Kaspersky، URLhaus، AI) ومنطق الفحص (heuristics، sniff) |
 | `lib/supabase/{client,server,admin,proxy}.ts` | عملاء Supabase (متصفح/خادم/خدمي/جلسة) |
-| `lib/assessments.ts`, `lib/incidents.ts`, `lib/nav.ts`, `lib/academy.ts` | محتوى ومنطق مجالي |
+| `lib/assessments.ts`, `lib/incidents.ts`, `lib/nav.ts`, `lib/academy.ts`, `lib/phishing-sim.ts` | محتوى ومنطق مجالي (منه 18 رسالة تدريبية للتصيد: 9 تصيد و9 سليمة، وكل جولة تسحب 5+5 عشوائيًا وتقيّم الإجابات) |
+| `components/phishing/*`, `components/games/*` | محاكي التصيد (بطاقة الرسالة، التصحيح الفوري، مراجعة الرسائل) ولعبة حارس البيانات (حلقة `requestAnimationFrame` مع `refs` وتحويلات CSS، بلا مكتبة رسم خارجية) ولوحة الصدارة العامة (`game-leaderboard.tsx`: منصة تتويج لأفضل ثلاثة + بقية الترتيب + تمييز صف اللاعب الحالي) |
 | `hooks/use-scan.ts` | إدارة حالة الفحص + الحفظ في `scan_history` |
-| `supabase/migrations/0001_hirz_core.sql` + `0002_harden_profile_privileges.sql` | المخطط + RLS + الدوال + الصلاحيات وتشديدها |
+| `supabase/migrations/0001_hirz_core.sql` + `0002_harden_profile_privileges.sql` + `0003_phishing_sim_and_game_scores.sql` + `0004_game_leaderboard.sql` | المخطط + RLS + الدوال + الصلاحيات وتشديدها + جدولا المحاكي واللعبة + دالة لوحة الصدارة العامة |
 | `scripts/seed.mjs` | بذر الأكاديمية والنصائح والإعدادات عبر REST بمفتاح الخدمة |
 
 ## قرارات معمارية
@@ -50,6 +51,7 @@ Supabase: PostgreSQL + Auth + RLS + دوال security definer
 5. **تدفّق ضيف → مسجل**: الأدوات تعمل للزائر، والحفظ يتم عبر عميل المتصفح بعد `auth.getUser()`؛ RLS يمنع كتابة `user_id` مخالف.
 6. **AI اختياري ولا يخترع**: `lib/services/ai.ts` يجرّب OpenRouter ثم Gateway ثم يعيد خطأً واضحًا تُعرض ترجمته للمستخدم.
 7. **Rate limiting**: حدّ ثابت النافذة داخل ذاكرة العملية لكل مسار/عنوان IP (`lib/rate-limit.ts`) كخط دفاع أول؛ حدود Supabase Auth وHIBP تبقى فعالة.
+8. **المحاكي واللعبة يعملان في المتصفح**: رسائل المحاكي ثابتة في `lib/phishing-sim.ts` (بلا أي طلب شبكة أثناء الجولة)، واللعبة تدار بحلقة رسم واحدة؛ عند نهاية الجولة فقط تُدرج النتيجة في `phishing_sim_runs` أو `game_scores` عبر RLS بعد `auth.getUser()`، ولذلك تعملان للزائر دون حفظ ويعملان للمسجّل مع حفظ كامل.
 
 ## تدفق فحص الرابط (مثال)
 

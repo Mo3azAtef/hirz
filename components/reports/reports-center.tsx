@@ -6,7 +6,9 @@ import {
   ExternalLink,
   FileText,
   Filter,
+  Fish,
   Flag,
+  Gamepad2,
   GraduationCap,
   HeartPulse,
   ListChecks,
@@ -86,6 +88,22 @@ export interface IncidentRow {
   created_at: string
 }
 
+export interface PhishingRunRow {
+  id: string
+  score: number
+  total: number
+  best_streak: number
+  created_at: string
+}
+
+export interface GameScoreReportRow {
+  id: string
+  score: number
+  best_combo: number
+  duration_seconds: number
+  created_at: string
+}
+
 interface Props {
   scans: ScanRecord[]
   factChecks: FactCheckRow[]
@@ -96,15 +114,28 @@ interface Props {
   wellbeing: WellbeingRow[]
   incidents: IncidentRow[]
   incidentTitles: Record<string, string>
+  phishingRuns: PhishingRunRow[]
+  gameScores: GameScoreReportRow[]
 }
 
-type TabKey = 'scans' | 'fact' | 'reports' | 'academy' | 'wellbeing' | 'assessments' | 'incidents'
+type TabKey =
+  | 'scans'
+  | 'fact'
+  | 'reports'
+  | 'academy'
+  | 'wellbeing'
+  | 'assessments'
+  | 'incidents'
+  | 'phishing'
+  | 'games'
 
 const TABS: { key: TabKey; label: string; icon: typeof FileText }[] = [
   { key: 'scans', label: 'الفحوصات', icon: FileText },
   { key: 'fact', label: 'التحقق من المعلومات', icon: ListChecks },
   { key: 'reports', label: 'البلاغات', icon: Flag },
   { key: 'academy', label: 'الأكاديمية', icon: GraduationCap },
+  { key: 'phishing', label: 'محاكي التصيد', icon: Fish },
+  { key: 'games', label: 'الألعاب', icon: Gamepad2 },
   { key: 'wellbeing', label: 'الرفاه الرقمي', icon: HeartPulse },
   { key: 'assessments', label: 'التقييمات', icon: ShieldCheck },
   { key: 'incidents', label: 'الحوادث', icon: Siren },
@@ -116,6 +147,8 @@ const DELETABLE: Partial<Record<TabKey, string>> = {
   wellbeing: 'wellbeing_logs',
   assessments: 'security_assessments',
   incidents: 'incident_reports',
+  phishing: 'phishing_sim_runs',
+  games: 'game_scores',
 }
 
 function formatDate(value: string) {
@@ -132,6 +165,8 @@ export function ReportsCenter(props: Props) {
   const [assessments, setAssessments] = useState(props.assessments)
   const [wellbeing, setWellbeing] = useState(props.wellbeing)
   const [incidents, setIncidents] = useState(props.incidents)
+  const [phishingRuns, setPhishingRuns] = useState(props.phishingRuns)
+  const [gameScores, setGameScores] = useState(props.gameScores)
   const [message, setMessage] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
 
@@ -143,6 +178,8 @@ export function ReportsCenter(props: Props) {
     wellbeing: wellbeing.length,
     assessments: assessments.length,
     incidents: incidents.length,
+    phishing: phishingRuns.length,
+    games: gameScores.length,
   }
 
   const normalizedQuery = query.trim().toLowerCase()
@@ -529,6 +566,90 @@ export function ReportsCenter(props: Props) {
               </div>
             </div>
           ))}
+        </section>
+      )}
+
+      {tab === 'phishing' && (
+        <section className="card-surface print-surface divide-y divide-border" aria-label="سجل محاكي رسائل التصيد">
+          {phishingRuns.length === 0 && (
+            <p className="p-6 text-center text-sm text-muted-foreground">
+              لم تخض أي جولة في المحاكي بعد. ابدأ من{' '}
+              <Link href="/phishing" className="text-primary hover:underline">
+                محاكي رسائل التصيد
+              </Link>
+              .
+            </p>
+          )}
+          {phishingRuns
+            .filter((row) =>
+              !normalizedQuery ? true : `محاكي التصيد ${row.score}/${row.total}`.toLowerCase().includes(normalizedQuery),
+            )
+            .map((row) => (
+              <div key={row.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5">
+                <div>
+                  <p className="text-sm">
+                    جولة محاكاة التصيد: <span className="font-semibold">{row.score} / {row.total}</span>
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    أطول سلسلة صحيحة: {row.best_streak} · {formatDate(row.created_at)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={busyId === row.id}
+                  onClick={() =>
+                    void removeRecord('phishing_sim_runs', row.id, () =>
+                      setPhishingRuns((prev) => prev.filter((item) => item.id !== row.id)),
+                    )
+                  }
+                  className="no-print inline-flex items-center gap-1.5 rounded-lg border border-verdict-critical/30 px-2.5 py-1.5 text-xs text-verdict-critical hover:bg-verdict-critical/10 disabled:opacity-50"
+                >
+                  <Trash2 className="size-3.5" aria-hidden="true" /> حذف
+                </button>
+              </div>
+            ))}
+        </section>
+      )}
+
+      {tab === 'games' && (
+        <section className="card-surface print-surface divide-y divide-border" aria-label="سجل نتائج لعبة حارس البيانات">
+          {gameScores.length === 0 && (
+            <p className="p-6 text-center text-sm text-muted-foreground">
+              لا توجد نتائج لعبة محفوظة بعد. العب من{' '}
+              <Link href="/games" className="text-primary hover:underline">
+                لعبة حارس البيانات
+              </Link>
+              .
+            </p>
+          )}
+          {gameScores
+            .filter((row) =>
+              !normalizedQuery ? true : `لعبة حارس البيانات ${row.score}`.toLowerCase().includes(normalizedQuery),
+            )
+            .map((row) => (
+              <div key={row.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5">
+                <div>
+                  <p className="text-sm">
+                    لعبة حارس البيانات: <span className="font-semibold">{row.score}</span> نقطة
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    أطول سلسلة: {row.best_combo} · المدة: {row.duration_seconds} ث · {formatDate(row.created_at)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={busyId === row.id}
+                  onClick={() =>
+                    void removeRecord('game_scores', row.id, () =>
+                      setGameScores((prev) => prev.filter((item) => item.id !== row.id)),
+                    )
+                  }
+                  className="no-print inline-flex items-center gap-1.5 rounded-lg border border-verdict-critical/30 px-2.5 py-1.5 text-xs text-verdict-critical hover:bg-verdict-critical/10 disabled:opacity-50"
+                >
+                  <Trash2 className="size-3.5" aria-hidden="true" /> حذف
+                </button>
+              </div>
+            ))}
         </section>
       )}
 

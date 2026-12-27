@@ -2,6 +2,7 @@ import Link from 'next/link'
 import {
   ArrowLeft,
   Bot,
+  Fish,
   Flag,
   GraduationCap,
   Link2,
@@ -26,6 +27,7 @@ const QUICK_ACTIONS = [
   { href: '/scan/url', label: 'افحص رابطًا', icon: Link2 },
   { href: '/scan/file', label: 'افحص ملفًا', icon: ScanSearch },
   { href: '/fact-check', label: 'تحقق من خبر', icon: Newspaper },
+  { href: '/phishing', label: 'تدرّب على التصيد', icon: Fish },
   { href: '/assistant', label: 'اسأل المساعد', icon: Bot },
 ]
 
@@ -93,8 +95,9 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
               )}
             </h1>
             <p className="mt-3 text-sm leading-relaxed text-pretty text-muted-foreground sm:text-base">
-              افحص الروابط والملفات والرسائل، احمِ حساباتك وخصوصيتك، تحقّق من الأخبار قبل مشاركتها، وتعلّم كيف تتعامل مع
-              الحوادث الرقمية — كل ذلك في مكان واحد. الأدوات العامة متاحة للزائر، وتسجيل الدخول يحفظ سجلك وتقاريرك وتقدمك.
+              افحص الروابط والملفات والرسائل، احمِ حساباتك وخصوصيتك، تحقّق من الأخبار قبل مشاركتها، تدرّب على كشف رسائل
+              التصيد والعب لعبة حارس البيانات، وتعلّم كيف تتعامل مع الحوادث الرقمية — كل ذلك في مكان واحد. الأدوات العامة
+              متاحة للزائر، وتسجيل الدخول يحفظ سجلك وتقاريرك وتقدمك ونتائج تدريبك.
             </p>
             <div className="mt-6 flex flex-wrap gap-2">
               {QUICK_ACTIONS.map((action) => {
@@ -117,7 +120,7 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
             {[
               { icon: ShieldCheck, title: 'فحص فوري', text: 'روابط، ملفات، رموز QR ورسائل مشبوهة' },
               { icon: Newspaper, title: 'تحقق موثّق', text: 'تصنيف واضح مع مصادر قابلة للمراجعة' },
-              { icon: GraduationCap, title: 'تعلّم مستمر', text: 'مسارات وأكاديمية مع اختبارات وشارات' },
+              { icon: GraduationCap, title: 'تعلّم مستمر', text: 'أكاديمية ومحاكي تصيد ولعبة تفاعلية' },
             ].map((item) => (
               <div key={item.title} className="flex items-center gap-3 rounded-xl border border-border bg-background/50 px-3.5 py-3">
                 <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary">
