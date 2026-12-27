@@ -39,7 +39,7 @@
 - [x] HIBP يعمل دون مفتاح.
 - [x] Kaspersky OpenTIP — `KASPERSKY_API_KEY` مع `KASPERSKY_API_KEY_2` احتياطي (رفع الملفات كاملةً للفحص + الاستعلامات).
 - [x] URLhaus — `URLHAUS_AUTH_KEY` مع `URLHAUS_AUTH_KEY_2` احتياطي.
-- [x] OpenRouter/Qwen — `OPENROUTER_API_KEY_3` مع `OPENROUTER_API_KEY_2` و`OPENROUTER_API_KEY` احتياطيين، والنموذج `OPENROUTER_MODEL=qwen/qwen3-32b` (النسخة المجانية أُلغيت وتُحوَّل تلقائيًا) بدون أدوات بحث مدفوعة.
+- [x] OpenRouter — `OPENROUTER_API_KEY_3` مع `OPENROUTER_API_KEY_2` و`OPENROUTER_API_KEY` احتياطيين، والنموذج المجاني `OPENROUTER_MODEL=prime-intellect/intellect-4:free` (INTELLECT-4، أقوى نموذج مجاني متاح) بدون أدوات بحث مدفوعة.
 - [ ] Vercel AI Gateway — متصل لكنه يعيد `customer_verification_required` لغياب الرصيد (بديل فقط عند غياب كل مفاتيح OpenRouter).
 
 ## قبل النشر النهائي

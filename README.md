@@ -12,7 +12,7 @@
 | مركز الفحص السيبراني | `/scan` | فحص ملفات (`/scan/file`) برفع كامل حتى 4 ميجابايت إلى Kaspersky OpenTIP، روابط (`/scan/url`)، رسائل (`/scan/message`)، QR (`/scan/qr`)، نطاق/IP (`/scan/domain`) |
 | الحسابات والخصوصية | `/accounts`، `/privacy`، `/assessment` | قوة كلمة المرور (zxcvbn)، فحص التسريب (HIBP)، مولّد آمن، فاحص خصوصية، بصمة رقمية، مساعد بيانات، فاحص أمان شخصي |
 | التحقق من المعلومات | `/fact-check` | ادعاء نصي، رابط خبر، بيانات EXIF للصور، تقرير تصنيف مع مصادر |
-| المساعد الذكي | `/assistant` | محادثة بالعربية عبر Qwen (OpenRouter أو AI Gateway) |
+| المساعد الذكي | `/assistant` | محادثة بالعربية عبر INTELLECT-4 (نموذج مجاني عبر OpenRouter، أو AI Gateway كبديل) |
 | الأكاديمية | `/academy` | 6 مسارات، 24 درسًا، اختبارات، تقدم، شارات |
 | محاكي رسائل التصيد | `/phishing` | جولة من 10 رسائل (5 تصيد + 5 سليمة): اختر نوع الرسالة، يظهر التصحيح والسبب فورًا، ثم نتيجة من 10 وأفضل نتيجة محفوظة |
 | لعبة حارس البيانات | `/games` | لعبة أركيد للأطفال: التقاط عناصر الأمان وتجنّب الفيروسات والمحتالين، نقاط ومضاعف سلسلة وقلوب، مع حفظ الجولات وأعلى درجة ولوحة صدارة عامة لأفضل نتيجة لكل لاعب |
@@ -44,9 +44,9 @@ pnpm build  # بناء الإنتاج
 | `KASPERSKY_API_KEY_2` | مفتاح احتياطي لـOpenTIP عند رفض المفتاح أو تجاوز الحصة | اختياري |
 | `URLHAUS_AUTH_KEY` | URLhaus API | اختياري |
 | `URLHAUS_AUTH_KEY_2` | مفتاح URLhaus احتياطي | اختياري |
-| `OPENROUTER_API_KEY_3` | Qwen عبر OpenRouter (بدون بحث مدفوع) | اختياري — بدونه تُجرَّب المفاتيح الأقدم ثم AI Gateway ثم رسالة واضحة |
+| `OPENROUTER_API_KEY_3` | INTELLECT-4 عبر OpenRouter (نموذج مجاني، بدون بحث مدفوع) | اختياري — بدونه تُجرَّب المفاتيح الأقدم ثم AI Gateway ثم رسالة واضحة |
 | `OPENROUTER_API_KEY_2` / `OPENROUTER_API_KEY` | مفاتيح OpenRouter احتياطية تُجرَّب بالترتيب عند نفاد الحصة | اختياري |
-| `OPENROUTER_MODEL` / `OPENROUTER_MODEL_2` | معرّف نموذج Qwen على OpenRouter | اختياري |
+| `OPENROUTER_MODEL` / `OPENROUTER_MODEL_2` | معرّف النموذج على OpenRouter (الافتراضي `prime-intellect/intellect-4:free`) | اختياري |
 | `AI_GATEWAY_MODEL` | نموذج Gateway البديل | اختياري |
 | `NEXT_PUBLIC_APP_URL` | عنوان التطبيق العام | اختياري |
 

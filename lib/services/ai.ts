@@ -31,12 +31,7 @@ interface ChatOptions {
 }
 
 const OPENROUTER_ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions'
-const DEFAULT_QWEN_MODEL = 'qwen/qwen3-32b'
-
-// OpenRouter retired the free slug and serves the same Qwen model under the paid slug only.
-const RETIRED_MODEL_SLUGS: Record<string, string> = {
-  'qwen/qwen3-32b:free': 'qwen/qwen3-32b',
-}
+const DEFAULT_FREE_MODEL = 'prime-intellect/intellect-4:free'
 
 // Newest key first so the fresh key serves requests; older keys are only tried after it fails.
 function openRouterKeys() {
@@ -46,8 +41,7 @@ function openRouterKeys() {
 }
 
 function openRouterModel() {
-  const configured = process.env.OPENROUTER_MODEL || process.env.OPENROUTER_MODEL_2 || DEFAULT_QWEN_MODEL
-  return RETIRED_MODEL_SLUGS[configured] ?? configured
+  return process.env.OPENROUTER_MODEL || process.env.OPENROUTER_MODEL_2 || DEFAULT_FREE_MODEL
 }
 
 function configuredOpenRouter() {
@@ -101,8 +95,8 @@ async function requestOpenRouter(
     ],
     max_tokens: options.maxTokens ?? 1200,
     temperature: options.temperature ?? 0.2,
-    // Reasoning-capable models otherwise burn the whole token budget on hidden reasoning and return empty content.
-    reasoning: { enabled: false },
+    // The default free model requires reasoning; low effort keeps it inside small token budgets instead of returning empty content.
+    reasoning: { effort: 'low' },
   }
 
   try {
@@ -254,7 +248,7 @@ async function callGateway(options: ChatOptions): Promise<AiResult> {
 }
 
 /**
- * Calls Qwen (OpenRouter when configured, otherwise Vercel AI Gateway).
+ * Calls the configured OpenRouter model (a free INTELLECT-4 slug by default), otherwise Vercel AI Gateway.
  * No paid web-search tool is attached; never fabricates an answer when no provider is reachable.
  */
 export async function aiChat(options: ChatOptions): Promise<AiResult> {

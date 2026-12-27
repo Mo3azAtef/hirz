@@ -258,8 +258,9 @@ export async function POST(request: NextRequest) {
   }
 
   const verdictKey = normalizeVerdict(json.verdict, result.text)
-  const confidence = Number.isFinite(Number(json.confidence))
-    ? Math.max(0, Math.min(100, Math.round(Number(json.confidence))))
+  const rawConfidence = Number(json.confidence)
+  const confidence = Number.isFinite(rawConfidence)
+    ? Math.max(0, Math.min(100, Math.round(rawConfidence <= 1 ? rawConfidence * 100 : rawConfidence)))
     : 0
 
   return NextResponse.json({
