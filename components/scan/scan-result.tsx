@@ -1,4 +1,4 @@
-import { CheckCircle2, CircleAlert, CircleHelp, Clock, Database, ExternalLink, ShieldQuestion } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, CircleAlert, CircleHelp, Clock, Database, ExternalLink, ShieldQuestion } from 'lucide-react'
 import { CopyButton } from '@/components/ui-kit'
 import { SeverityBadge } from '@/components/verdict-badge'
 import { verdictLabel, verdictTone } from '@/lib/verdict-labels'
@@ -50,6 +50,8 @@ export function ScanResult({ report, savedNote }: { report: ScanReport; savedNot
     dateStyle: 'medium',
     timeStyle: 'short',
   })
+  const showPreliminaryNotice =
+    report.type === 'file' && (report.verdict === 'unknown' || report.verdict === 'scan_in_progress')
 
   return (
     <section aria-live="polite" className="card-surface overflow-hidden">
@@ -58,7 +60,7 @@ export function ScanResult({ report, savedNote }: { report: ScanReport; savedNot
           <div className="min-w-0">
             <p className="text-xs text-muted-foreground">نتيجة الفحص</p>
             <h2 className={`mt-1 text-xl font-bold sm:text-2xl ${verdictTone(report.severity)}`}>
-              {verdictLabel(report.verdict)}
+              {verdictLabel(report.verdict, report.type)}
             </h2>
             <p className="mt-1 break-all text-sm text-muted-foreground" dir="ltr">
               {report.target}
@@ -76,6 +78,17 @@ export function ScanResult({ report, savedNote }: { report: ScanReport; savedNot
           {savedNote && <span className="text-primary">{savedNote}</span>}
         </div>
       </div>
+
+      {showPreliminaryNotice && (
+        <div className="flex items-start gap-3 border-b border-border bg-muted/40 px-5 py-4 sm:px-6">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-verdict-medium" aria-hidden="true" />
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            <span className="font-semibold text-foreground">فحص أولي غير مكتمل:</span> لم يصدر تصنيف نهائي لهذا الملف من
+            Kaspersky بعد، لذلك عدم ظهور تهديدات حتى الآن لا يعني أن الملف آمن. للتأكد أكثر، افحص الملف ببرنامج حماية
+            محدّث على جهازك قبل فتحه.
+          </p>
+        </div>
+      )}
 
       <div className="grid gap-0 divide-y divide-border lg:grid-cols-5 lg:divide-x lg:divide-x-reverse lg:divide-y-0">
         <div className="space-y-5 p-5 sm:p-6 lg:col-span-3">

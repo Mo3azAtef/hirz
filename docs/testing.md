@@ -26,8 +26,8 @@
 | `POST /api/auth/signup` (3 حسابات اختبار) | `201` ثم `profiles` و`notifications` أُنشئت تلقائيًا |
 | `POST /api/fact-check` بادعاء (OpenRouter/INTELLECT-4 مفعّل) | تقرير JSON مصنّف مع مصادر وثقة وحدود (ثوانٍ إلى ~30 ثانية)؛ وعند غياب المفاتيح `aiAvailable=false` مع رسالة وإرشادات يدوية |
 | `POST /api/ai/chat` بسؤال | رد INTELLECT-4 مع `provider/model`؛ وعند غياب المفاتيح `503` برسالة غير مفعّلة |
-| رفع ملف عبر Kaspersky OpenTIP (ملف EICAR) | `malware` / `critical` مع أسماء الكشف من Kaspersky (رفع كامل عبر `scan/file` ثم `getresult/file`) |
-| رفع ملف نصي جديد | `scan_in_progress` مع رسالة أن Kaspersky ما زالت تعالج الملف |
+| رفع ملف عبر Kaspersky OpenTIP (ملف EICAR) | `malware` / `critical` مع أسماء الكشف من Kaspersky خلال ~1 ثانية عبر `search/hash` دون رفع |
+| رفع ملف نصي جديد | ينتظر الطلب حتى ~دقيقتين مستطلعًا `getresult/file` بعد الرفع؛ إن لم يكتمل التصنيف يعيد `scan_in_progress` فتُعيد الواجهة المتابعة تلقائيًا (بلا رفع جديد) حتى 10 دقائق مع مؤقّت وزر إيقاف الانتظار. النتيجة غير الحاسمة تظهر بعنوان «لم يعثر الموقع على تهديدات حتى الآن» بلون «غير معروف» مع تنبيه «فحص أولي غير مكتمل» |
 | رفع ملف أكبر من 4MB | `413` + رسالة عربية (الحد 4MB ليبقى ضمن حد جسم الطلب في Vercel) |
 | رفع ملف بلا مفتاح Kaspersky | `not_scanned` + النوع الحقيقي وSHA-256 (اختبار الاحتياط) |
 
