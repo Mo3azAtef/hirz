@@ -134,7 +134,7 @@ export function FileScanner() {
         </p>
       </div>
 
-      {pending && <LoadingBlock label="جارٍ رفع الملف إلى Kaspersky وقراءة نتيجة الفحص…" />}
+      {pending && <LoadingBlock label="جارٍ رفع الملف إلى Kaspersky وانتظار نتيجة الفحص… قد يستغرق حتى دقيقتين" />}
       {error && <ErrorNotice message={error} />}
       {report && <ScanResult report={report} savedNote={savedNote} />}
     </div>

@@ -163,8 +163,10 @@ async function lookupWithKey(
 
 const SCAN_TIMEOUT_MS = 30000
 const RESULT_TIMEOUT_MS = 8000
-const POLL_INTERVAL_MS = 2500
-const POLL_BUDGET_MS = 6000
+const POLL_FIRST_INTERVAL_MS = 4000
+const POLL_MAX_INTERVAL_MS = 10000
+// OpenTIP can take minutes to classify a brand-new file, so keep polling for up to ~105s inside the 120s route limit.
+const FILE_SCAN_BUDGET_MS = 105000
 
 export type KasperskyScanState = 'complete' | 'in_progress' | 'not_started' | 'unknown'
 
@@ -186,12 +188,12 @@ type HashReport =
   | { state: 'not_found' }
   | { state: 'error'; result: SourceResult; tryNextKey: boolean }
 
-async function fetchHashReport(apiKey: string, sha256: string): Promise<HashReport> {
+async function fetchHashReport(apiKey: string, sha256: string, timeoutMs = RESULT_TIMEOUT_MS): Promise<HashReport> {
   const base = { source: 'kaspersky', label: 'Kaspersky OpenTIP' } as const
   try {
     const response = await fetch(`${BASE_URL}/search/hash?${new URLSearchParams({ request: sha256 }).toString()}`, {
       headers: { 'x-api-key': apiKey, Accept: 'application/json' },
-      signal: AbortSignal.timeout(RESULT_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
       cache: 'no-store',
     })
 
@@ -243,12 +245,16 @@ async function fetchHashReport(apiKey: string, sha256: string): Promise<HashRepo
   }
 }
 
-async function requestFileResult(apiKey: string, sha256: string): Promise<Record<string, unknown> | null> {
+async function requestFileResult(
+  apiKey: string,
+  sha256: string,
+  timeoutMs = RESULT_TIMEOUT_MS,
+): Promise<Record<string, unknown> | null> {
   try {
     const response = await fetch(`${BASE_URL}/getresult/file?${new URLSearchParams({ request: sha256 }).toString()}`, {
       method: 'POST',
       headers: { 'x-api-key': apiKey, Accept: 'application/json' },
-      signal: AbortSignal.timeout(RESULT_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
       cache: 'no-store',
     })
     if (!response.ok) return null
@@ -328,16 +334,47 @@ function interpretFileReport(data: Record<string, unknown>, scanState: Kaspersky
   return { ...base, status: 'ok', verdict, detail, raw }
 }
 
+function remainingMs(deadline: number) {
+  return Math.max(0, deadline - Date.now())
+}
+
+function resultTimeoutFor(deadline: number) {
+  return Math.min(RESULT_TIMEOUT_MS, Math.max(2000, remainingMs(deadline)))
+}
+
+/** Polls getresult/file until OpenTIP finishes analysing the file or the scan budget runs out. */
+async function pollFileResult(apiKey: string, sha256: string, deadline: number) {
+  let report: Record<string, unknown> | null = null
+  let scanState: KasperskyScanState = 'unknown'
+  let interval = POLL_FIRST_INTERVAL_MS
+
+  for (;;) {
+    if (remainingMs(deadline) <= 0) break
+    const candidate = await requestFileResult(apiKey, sha256, resultTimeoutFor(deadline))
+    if (candidate) {
+      report = candidate
+      scanState = scanStateFrom(candidate.Status)
+      if (isDecisiveClassification(candidate) || scanState !== 'in_progress') break
+    }
+    if (remainingMs(deadline) - interval <= 0) break
+    await new Promise((resolve) => setTimeout(resolve, interval))
+    interval = Math.min(POLL_MAX_INTERVAL_MS, Math.round(interval * 1.35))
+  }
+
+  return { report, scanState }
+}
+
 async function scanFileWithKey(
   apiKey: string,
   buffer: Buffer,
   filename: string,
   sha256: string,
+  deadline: number,
 ): Promise<{ result: SourceResult; scanState: KasperskyScanState; tryNextKey: boolean }> {
   const base = { source: 'kaspersky', label: 'Kaspersky OpenTIP' } as const
 
   // OpenTIP already knows most hashes it has seen. The lookup takes ~1s while an upload takes ~16s.
-  const known = await fetchHashReport(apiKey, sha256)
+  const known = await fetchHashReport(apiKey, sha256, resultTimeoutFor(deadline))
   if (known.state === 'error') {
     return { result: known.result, scanState: 'unknown', tryNextKey: known.tryNextKey }
   }
@@ -345,14 +382,17 @@ async function scanFileWithKey(
     if (isDecisiveClassification(known.data)) {
       return { result: interpretFileReport(known.data, 'complete'), scanState: 'complete', tryNextKey: false }
     }
-    // Already submitted earlier and still grey: report its status instead of re-uploading the same bytes.
-    const existing = await requestFileResult(apiKey, sha256)
-    const existingState = existing ? scanStateFrom(existing.Status) : 'unknown'
-    if (existing && (existingState === 'complete' || existingState === 'in_progress')) {
-      return {
-        result: interpretFileReport({ ...known.data, ...existing }, existingState),
-        scanState: existingState,
-        tryNextKey: false,
+    // Already submitted earlier and still grey: follow its scan status instead of re-uploading the same bytes.
+    const polled = await pollFileResult(apiKey, sha256, deadline)
+    if (polled.report) {
+      const decisive = isDecisiveClassification(polled.report)
+      const state: KasperskyScanState = decisive ? 'complete' : polled.scanState
+      if (decisive || state === 'complete' || state === 'in_progress') {
+        return {
+          result: interpretFileReport({ ...known.data, ...polled.report }, state),
+          scanState: state,
+          tryNextKey: false,
+        }
       }
     }
   }
@@ -360,6 +400,8 @@ async function scanFileWithKey(
   const uploadUrl = `${BASE_URL}/scan/file?${new URLSearchParams({ filename }).toString()}`
 
   try {
+    // Leave the rest of the budget for result polling instead of spending it all on the upload.
+    const uploadTimeout = Math.min(SCAN_TIMEOUT_MS, Math.max(8000, remainingMs(deadline) - 15000))
     const uploadResponse = await fetch(uploadUrl, {
       method: 'POST',
       headers: {
@@ -368,7 +410,7 @@ async function scanFileWithKey(
         Accept: 'application/json',
       },
       body: new Uint8Array(buffer),
-      signal: AbortSignal.timeout(SCAN_TIMEOUT_MS),
+      signal: AbortSignal.timeout(uploadTimeout),
       cache: 'no-store',
     })
 
@@ -424,20 +466,15 @@ async function scanFileWithKey(
 
     const uploadIsDecisive = isDecisiveClassification(uploaded)
 
-    // The upload response can be preliminary; ask getresult/file for the full report and poll briefly while it runs.
+    // The upload response can be preliminary; ask getresult/file for the full report and keep polling while Kaspersky works.
     let report: Record<string, unknown> | null = null
-    if (scanState !== 'complete') {
-      const deadline = Date.now() + POLL_BUDGET_MS
-      for (;;) {
-        const candidate = await requestFileResult(apiKey, hash)
-        if (!candidate) break
-        report = candidate
-        scanState = scanStateFrom(candidate.Status)
-        // If Kaspersky already classified the file, one report call is enough; further polling only adds analysis details.
-        if (uploadIsDecisive || scanState !== 'in_progress') break
-        if (Date.now() + POLL_INTERVAL_MS > deadline) break
-        await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS))
-      }
+    if (uploadIsDecisive) {
+      // If Kaspersky already classified the file, one report call is enough; further polling only adds analysis details.
+      report = await requestFileResult(apiKey, hash, resultTimeoutFor(deadline))
+    } else if (scanState !== 'complete') {
+      const polled = await pollFileResult(apiKey, hash, deadline)
+      report = polled.report
+      if (report) scanState = polled.scanState
     }
 
     const reportInfo = report ? pickObject(report.FileGeneralInfo) : null
@@ -497,8 +534,10 @@ export async function kasperskyScanFile(buffer: Buffer, filename: string, sha256
   }
 
   let last: KasperskyFileScan | null = null
+  const deadline = Date.now() + FILE_SCAN_BUDGET_MS
   for (const key of keys) {
-    const attempt = await scanFileWithKey(key, buffer, filename, sha256)
+    if (last && remainingMs(deadline) < 10000) return last
+    const attempt = await scanFileWithKey(key, buffer, filename, sha256, deadline)
     last = { result: attempt.result, scanState: attempt.scanState }
     if (!attempt.tryNextKey) return last
   }

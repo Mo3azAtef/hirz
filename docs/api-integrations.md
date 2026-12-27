@@ -26,7 +26,7 @@
 - فحص الملفات (`/api/scan/file`) — بحث بالبصمة أولًا ثم رفع الملف فقط عند الحاجة:
   - `GET /search/hash?request={SHA256}` أولًا (≈1 ثانية): التصنيف الحاسم (Zone غير Grey أو FileStatus نهائي) يُعاد فورًا دون رفع، والمعروف غير المصنّف (Grey) تُقرأ حالته من `getresult/file` دون إعادة رفع، و404 يعني بصمة غير معروفة فيُرفع الملف.
   - `POST /scan/file?filename={NAME}` بجسم ثنائي `application/octet-stream` للملف كاملًا؛ حد التطبيق 4MB ليبقى ضمن حد جسم الطلب في Vercel.
-  - `POST /getresult/file?request={SHA256}` لقراءة التقرير الكامل عند عدم اكتمال الفحص في استجابة الرفع؛ انتظار قصير كل 2.5 ثانية حتى 6 ثوانٍ كحد أقصى، ومهلة 30 ثانية للرفع و8 ثوانٍ لقراءة النتيجة.
+  - `POST /getresult/file?request={SHA256}` لقراءة التقرير الكامل ومتابعة الفحص حتى اكتماله؛ الاستطلاع يبدأ كل 4 ثوانٍ ثم يتباعد تدريجيًا حتى 10 ثوانٍ ضمن ميزانية ~105 ثوانٍ للفحص كاملًا (سقف المسار 120 ثانية)، مع مهلة 30 ثانية للرفع و8 ثوانٍ لكل قراءة نتيجة. البصمة المعروفة غير المصنّفة تُتابَع بنفس الاستطلاع دون إعادة رفع.
   - قراءة `Zone` و`FileGeneralInfo.FileStatus` (Malware / Adware and other / Clean / No threats detected) و`Status` (complete / in progress / not started) و`DetectionsInfo`/`Detections`/`DynamicDetections`.
   - التصنيف: Red/Malware → `malware`/`critical`، Orange/Adware and other → `adware_or_suspicious`/`high`، Yellow → `possibly_suspicious`/`medium`، Green/Clean/No threats detected → `clean`/`none`، ما زال قيد الفحص → `scan_in_progress`، غير ذلك → `unknown`.
   - 413 → رسالة تجاوز حد الحجم لدى Kaspersky، 400 → ملف مرفوض/غير مدعوم، 401/403/429 → تجربة المفتاح الاحتياطي ثم رسالة خطأ واضحة.

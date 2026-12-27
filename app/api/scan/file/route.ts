@@ -6,7 +6,7 @@ import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
 import type { ScanReport, Severity, SourceResult } from '@/lib/types'
 
 export const runtime = 'nodejs'
-export const maxDuration = 60
+export const maxDuration = 120
 
 const MAX_BYTES = 4 * 1024 * 1024 // 4 MB — stays under Vercel's request body limit
 
@@ -109,7 +109,7 @@ export async function POST(request: NextRequest) {
   if (kaspersky.status === 'not_configured') reasons.push('Kaspersky OpenTIP: لم يتم إعداد المفتاح على الخادم بعد، لذلك اقتصر الفحص على التحليل البنيوي المحلي.')
   if (kaspersky.status === 'error') reasons.push(`Kaspersky OpenTIP: ${kaspersky.detail}`)
   if (scanState === 'in_progress' && kaspersky.status === 'ok' && verdict === 'scan_in_progress') {
-    reasons.push('Kaspersky ما زالت تعالج الملف؛ أعد رفع الملف نفسه بعد دقيقة أو دقيقتين لرؤية التصنيف النهائي إن لم يظهر الآن.')
+    reasons.push('انتظرنا Kaspersky نحو دقيقتين وما زالت تعالج الملف؛ أعد رفع الملف نفسه لاحقًا لرؤية التصنيف النهائي.')
   }
   if (detectionsInfo.length > 0) {
     const names = detectionsInfo
@@ -126,7 +126,7 @@ export async function POST(request: NextRequest) {
     recommendations.push('إن سبق أن فتحته، افصل الجهاز عن الشبكة وافحصه ببرنامج حماية محدّث.')
     recommendations.push('بلّغ الجهة التي وصل منها الملف وفريق الأمن في مؤسستك إن كان جهاز عمل.')
   } else if (verdict === 'scan_in_progress') {
-    recommendations.push('رُفع الملف كاملًا إلى Kaspersky وبدأ فحصه، لكن النتيجة النهائية لم تصدر بعد. أعد رفع الملف نفسه بعد قليل.')
+    recommendations.push('رُفع الملف كاملًا إلى Kaspersky وبدأ فحصه، لكن النتيجة النهائية لم تصدر خلال دقيقتين. أعد رفع الملف نفسه لاحقًا.')
     recommendations.push('لا تشغّل الملف قبل صدور نتيجة نهائية، خصوصًا إذا وصل من مصدر مجهول.')
   } else if (['adware_or_suspicious', 'possibly_suspicious', 'suspicious_structure'].includes(verdict) || ['high', 'medium'].includes(severity)) {
     recommendations.push('تعامل مع الملف بحذر ولا تشغّله. إن كان من مصدر غير موثوق فاحذفه.')
