@@ -40,5 +40,5 @@
 
 ## سجل المزوّدين في بيئة التشغيل الحالية
 
-- `OPENROUTER_API_KEY_3`: مضاف ويُستخدم أولًا بنموذج INTELLECT-4 المجاني `prime-intellect/intellect-4:free` (أقوى نموذج مجاني متاح على OpenRouter) دون أدوات بحث مدفوعة، ومعه `OPENROUTER_API_KEY_2` و`OPENROUTER_API_KEY` كمفاتيح احتياطية عند نفاد الحصة أو رفض المفتاح.
+- `OPENROUTER_API_KEY_3`: مضاف ويُستخدم أولًا بنموذج INTELLECT-4 المجاني `prime-intellect/intellect-4:free` (أقوى نموذج مجاني متاح على OpenRouter) دون أدوات بحث مدفوعة، ومعه `OPENROUTER_API_KEY_2` و`OPENROUTER_API_KEY` كمفاتيح احتياطية عند نفاد الحصة أو رفض المفتاح. وإن ضغط مزوّد النموذج أو حدّ الطلبات يتحول الطلب تلقائيًا إلى نماذج مجانية احتياطية بالترتيب: `z-ai/glm-5.3:free` ثم `nvidia/nemotron-3.5-super-vl:free` ثم `recursive/flint-v1.1:free`.
 - Vercel AI Gateway بديل يُستخدم فقط عند غياب مفاتيح OpenRouter، لكنه أعاد `customer_verification_required` لغياب الرصيد.

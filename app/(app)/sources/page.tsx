@@ -32,12 +32,12 @@ const SOURCES = [
     reviewed: '2026-12-26',
   },
   {
-    name: 'OpenRouter + INTELLECT-4 (مجاني)',
+    name: 'OpenRouter + INTELLECT-4 وبدائل مجانية',
     role: 'تحليل الرسائل المشبوهة، التحقق من المعلومات، تفسير المفاهيم، والمساعد الذكي.',
     docs: 'https://openrouter.ai/docs',
-    provides: 'Chat Completions عبر OpenRouter بأقوى نموذج مجاني متاح حاليًا (prime-intellect/intellect-4:free)، دون أدوات بحث ويب مدفوعة.',
-    limits: 'يتطلب مفتاح OpenRouter صالحًا. النموذج المجاني قد يرفض الطلب مؤقتًا عند ازدحام المزوّد أو ينفد حدّه اليومي؛ لذلك تُجرَّب المفاتيح الاحتياطية وتُعرض رسالة واضحة عند تعذر الإجابة. قد يخطئ النموذج في التصنيف.',
-    key: 'نعم — OPENROUTER_API_KEY_3 (ثم OPENROUTER_API_KEY_2 وOPENROUTER_API_KEY) وOPENROUTER_MODEL',
+    provides: 'Chat Completions عبر OpenRouter بأقوى نموذج مجاني متاح حاليًا (prime-intellect/intellect-4:free)، وعند ازدحامه أو حدّه المؤقت يتحول تلقائيًا إلى نماذج مجانية احتياطية: z-ai/glm-5.3:free ثم nvidia/nemotron-3.5-super-vl:free ثم recursive/flint-v1.1:free، دون أدوات بحث ويب مدفوعة.',
+    limits: 'يتطلب مفتاح OpenRouter صالحًا. النماذج المجانية قد ترفض الطلب مؤقتًا عند ازدحام المزوّد أو ينفد حدّها اليومي؛ لذلك تُجرَّب المفاتيح والنماذج الاحتياطية بالترتيب، ولا تظهر رسالة التعذر إلا إذا فشلت جميعها. قد يخطئ النموذج في التصنيف.',
+    key: 'نعم — OPENROUTER_API_KEY_3 (ثم OPENROUTER_API_KEY_2 وOPENROUTER_API_KEY) وOPENROUTER_MODEL (واختياريًا OPENROUTER_FALLBACK_MODEL وOPENROUTER_FALLBACK_MODEL_2)',
     reviewed: '2026-12-26',
   },
   {

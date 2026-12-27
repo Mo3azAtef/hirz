@@ -82,7 +82,7 @@ export function AssistantChat() {
           </span>
           <div>
             <p className="font-semibold">مساعد حِرْز الذكي</p>
-            <p className="text-[11px] text-muted-foreground">INTELLECT-4 عبر OpenRouter — محادثتك لا تُحفظ على الخادم</p>
+            <p className="text-[11px] text-muted-foreground">INTELLECT-4 أو بديل مجاني عبر OpenRouter — محادثتك لا تُحفظ على الخادم</p>
           </div>
         </div>
         <button
