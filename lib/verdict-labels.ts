@@ -30,7 +30,12 @@ export const VERDICT_LABELS: Record<string, string> = {
   needs_more_evidence: 'يحتاج إلى مزيد من الأدلة',
 }
 
-export function verdictLabel(verdict: string) {
+const FILE_INCONCLUSIVE_VERDICTS = new Set(['unknown', 'scan_in_progress'])
+
+export function verdictLabel(verdict: string, type?: string) {
+  if (type === 'file' && FILE_INCONCLUSIVE_VERDICTS.has(verdict)) {
+    return 'لم يعثر الموقع على تهديدات حتى الآن'
+  }
   return VERDICT_LABELS[verdict] ?? verdict
 }
 

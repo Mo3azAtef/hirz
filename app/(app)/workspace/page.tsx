@@ -232,7 +232,9 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
                           : 'neutral'
                     }
                   >
-                    <span className={verdictTone(scan.severity as never)}>{verdictLabel(scan.verdict)}</span>
+                    <span className={verdictTone(scan.severity as never)}>
+                      {verdictLabel(scan.verdict, scan.type as ScanType)}
+                    </span>
                   </VerdictPill>
                 </li>
               ))}

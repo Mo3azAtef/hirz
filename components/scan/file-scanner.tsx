@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { FileUp, ScanSearch, UploadCloud, X } from 'lucide-react'
 import { ScanResult } from '@/components/scan/scan-result'
 import { ErrorNotice, LoadingBlock } from '@/components/ui-kit'
@@ -8,6 +8,8 @@ import { useScan } from '@/hooks/use-scan'
 import type { ScanReport } from '@/lib/types'
 
 const MAX_MB = 4
+const FOLLOW_WINDOW_MS = 10 * 60 * 1000
+const FOLLOW_RETRY_DELAY_MS = 4000
 
 function formatSize(bytes: number) {
   if (bytes < 1024) return `${bytes} بايت`
@@ -15,11 +17,29 @@ function formatSize(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} ميجابايت`
 }
 
+function formatElapsed(totalSeconds: number) {
+  const minutes = Math.floor(totalSeconds / 60)
+  const seconds = totalSeconds % 60
+  return `${minutes}:${String(seconds).padStart(2, '0')}`
+}
+
 export function FileScanner() {
   const inputRef = useRef<HTMLInputElement>(null)
+  const abortRef = useRef<AbortController | null>(null)
   const [file, setFile] = useState<File | null>(null)
   const [dragging, setDragging] = useState(false)
+  const [waitStartedAt, setWaitStartedAt] = useState<number | null>(null)
+  const [waitElapsedSec, setWaitElapsedSec] = useState(0)
+  const [followingUp, setFollowingUp] = useState(false)
   const { report, error, pending, savedNote, run, reset, setError } = useScan()
+
+  useEffect(() => {
+    if (waitStartedAt === null) return
+    const tick = () => setWaitElapsedSec(Math.floor((Date.now() - waitStartedAt) / 1000))
+    tick()
+    const timer = setInterval(tick, 1000)
+    return () => clearInterval(timer)
+  }, [waitStartedAt])
 
   function pick(next: File | null) {
     reset()
@@ -42,14 +62,59 @@ export function FileScanner() {
 
   async function scan() {
     if (!file) return
-    await run(async () => {
-      const formData = new FormData()
-      formData.append('file', file)
-      const response = await fetch('/api/scan/file', { method: 'POST', body: formData })
-      const payload = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(payload.error || 'تعذر فحص الملف. حاول مرة أخرى.')
-      return payload.report as ScanReport
-    })
+    const controller = new AbortController()
+    abortRef.current = controller
+    const startedAt = Date.now()
+    setWaitStartedAt(startedAt)
+    setWaitElapsedSec(0)
+    setFollowingUp(false)
+
+    try {
+      await run(async () => {
+        let lastReport: ScanReport | null = null
+
+        while (Date.now() - startedAt < FOLLOW_WINDOW_MS) {
+          const formData = new FormData()
+          formData.append('file', file)
+
+          let response: Response
+          try {
+            response = await fetch('/api/scan/file', {
+              method: 'POST',
+              body: formData,
+              signal: controller.signal,
+            })
+          } catch (err) {
+            if (lastReport) return lastReport
+            if (err instanceof Error && err.name === 'AbortError') {
+              throw new Error('تم إيقاف انتظار نتيجة الفحص.')
+            }
+            throw new Error('تعذر الوصول إلى الخدمة أثناء فحص الملف. حاول مرة أخرى.')
+          }
+
+          const payload = await response.json().catch(() => ({}))
+          if (!response.ok) {
+            if (lastReport && response.status === 429) return lastReport
+            throw new Error(payload.error || 'تعذر فحص الملف. حاول مرة أخرى.')
+          }
+
+          lastReport = payload.report as ScanReport
+          if (lastReport.verdict !== 'scan_in_progress') return lastReport
+
+          // Kaspersky is still analysing: keep the scan open and ask again until a final verdict arrives.
+          setFollowingUp(true)
+          await new Promise((resolve) => setTimeout(resolve, FOLLOW_RETRY_DELAY_MS))
+        }
+
+        if (lastReport) return lastReport
+        throw new Error('تعذر فحص الملف. حاول مرة أخرى.')
+      })
+    } finally {
+      abortRef.current = null
+      setWaitStartedAt(null)
+      setWaitElapsedSec(0)
+      setFollowingUp(false)
+    }
   }
 
   return (
@@ -130,11 +195,31 @@ export function FileScanner() {
 
         <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
           ملاحظة: تُرفع الملفات كاملةً إلى <span className="text-foreground">Kaspersky OpenTIP</span> لفحصها، مع تحليل
-          بنيوي محلي للنوع الحقيقي والامتداد. تصنيف الملفات الجديدة قد يتأخر دقائق، وعدم وجود تصنيف لا يعني أن الملف آمن.
+          بنيوي محلي للنوع الحقيقي والامتداد. تصنيف الملفات الجديدة قد يتأخر دقائق، لذلك يتابع حِرْز الفحص تلقائيًا حتى
+          صدور النتيجة النهائية (حتى 10 دقائق)، وعدم وجود تصنيف نهائي لا يعني أن الملف آمن.
         </p>
       </div>
 
-      {pending && <LoadingBlock label="جارٍ رفع الملف إلى Kaspersky وانتظار نتيجة الفحص… قد يستغرق حتى دقيقتين" />}
+      {pending && (
+        <LoadingBlock
+          label={
+            followingUp
+              ? `جارٍ متابعة فحص الملف لدى Kaspersky حتى تصدر النتيجة النهائية… (مضى ${formatElapsed(waitElapsedSec)})`
+              : 'جارٍ رفع الملف إلى Kaspersky وانتظار نتيجة الفحص…'
+          }
+        />
+      )}
+      {pending && followingUp && (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={() => abortRef.current?.abort()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:border-verdict-medium/40 hover:text-foreground"
+          >
+            <X className="size-3.5" aria-hidden="true" /> إيقاف الانتظار وعرض الحالة الحالية
+          </button>
+        </div>
+      )}
       {error && <ErrorNotice message={error} />}
       {report && <ScanResult report={report} savedNote={savedNote} />}
     </div>

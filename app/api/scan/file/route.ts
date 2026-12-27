@@ -109,7 +109,7 @@ export async function POST(request: NextRequest) {
   if (kaspersky.status === 'not_configured') reasons.push('Kaspersky OpenTIP: لم يتم إعداد المفتاح على الخادم بعد، لذلك اقتصر الفحص على التحليل البنيوي المحلي.')
   if (kaspersky.status === 'error') reasons.push(`Kaspersky OpenTIP: ${kaspersky.detail}`)
   if (scanState === 'in_progress' && kaspersky.status === 'ok' && verdict === 'scan_in_progress') {
-    reasons.push('انتظرنا Kaspersky نحو دقيقتين وما زالت تعالج الملف؛ أعد رفع الملف نفسه لاحقًا لرؤية التصنيف النهائي.')
+    reasons.push('ما زالت Kaspersky تعالج الملف؛ يُتابع الفحص تلقائيًا حتى صدور التصنيف النهائي.')
   }
   if (detectionsInfo.length > 0) {
     const names = detectionsInfo
@@ -126,7 +126,7 @@ export async function POST(request: NextRequest) {
     recommendations.push('إن سبق أن فتحته، افصل الجهاز عن الشبكة وافحصه ببرنامج حماية محدّث.')
     recommendations.push('بلّغ الجهة التي وصل منها الملف وفريق الأمن في مؤسستك إن كان جهاز عمل.')
   } else if (verdict === 'scan_in_progress') {
-    recommendations.push('رُفع الملف كاملًا إلى Kaspersky وبدأ فحصه، لكن النتيجة النهائية لم تصدر خلال دقيقتين. أعد رفع الملف نفسه لاحقًا.')
+    recommendations.push('رُفع الملف كاملًا إلى Kaspersky وبدأ فحصه، والتصنيف النهائي لم يصدر بعد. لا تشغّل الملف قبل صدور نتيجة نهائية، أو افحصه ببرنامج حماية محدّث على جهازك.')
     recommendations.push('لا تشغّل الملف قبل صدور نتيجة نهائية، خصوصًا إذا وصل من مصدر مجهول.')
   } else if (['adware_or_suspicious', 'possibly_suspicious', 'suspicious_structure'].includes(verdict) || ['high', 'medium'].includes(severity)) {
     recommendations.push('تعامل مع الملف بحذر ولا تشغّله. إن كان من مصدر غير موثوق فاحذفه.')
@@ -135,8 +135,8 @@ export async function POST(request: NextRequest) {
     recommendations.push('فحصت Kaspersky الملف كاملًا ولم تجد تهديدات معروفة، لكن ذلك لا يستبعد تهديدات جديدة أو ملفات مخصّصة.')
     recommendations.push('لا تفتح مرفقات من مرسلين مجهولين حتى لو ظهرت النتيجة سليمة.')
   } else {
-    recommendations.push('النتيجة غير حاسمة. لا تشغّل الملف إذا وصل من مرسل مجهول أو ضمن رسالة غير متوقعة.')
-    recommendations.push('إذا كنت بحاجة للملف فعلًا، أعد رفعه لاحقًا لرؤية التصنيف النهائي أو افحصه بمحرك حماية محلي محدّث.')
+    recommendations.push('هذا فحص أولي غير مكتمل: عدم ظهور تهديدات حتى الآن لا يعني أن الملف آمن. لا تشغّله إذا وصل من مرسل مجهول أو ضمن رسالة غير متوقعة.')
+    recommendations.push('للتأكد أكثر، افحص الملف ببرنامج حماية محدّث على جهازك قبل فتحه.')
   }
 
   const report: ScanReport = {

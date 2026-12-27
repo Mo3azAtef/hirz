@@ -319,7 +319,7 @@ export function ReportsCenter(props: Props) {
                     </p>
                     <p className="mt-0.5 text-xs text-muted-foreground">
                       {SCAN_TYPE_LABELS[scan.type as ScanType] ?? scan.type} · {formatDate(scan.created_at)} ·{' '}
-                      <span className={verdictTone(scan.severity)}>{verdictLabel(scan.verdict)}</span>
+                      <span className={verdictTone(scan.severity)}>{verdictLabel(scan.verdict, scan.type as ScanType)}</span>
                     </p>
                   </div>
                   <SeverityBadge severity={scan.severity} />
